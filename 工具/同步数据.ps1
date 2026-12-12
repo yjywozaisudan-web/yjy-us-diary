@@ -73,7 +73,11 @@ function Unprotect-Bytes([byte[]]$blob, [byte[]]$key){
 }
 
 function Get-Sha256([string]$path){
-  (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLower()
+  $s = [IO.File]::OpenRead($path)
+  $sha = [Security.Cryptography.SHA256]::Create()
+  $h = $sha.ComputeHash($s)
+  $s.Close(); $sha.Dispose()
+  (($h | ForEach-Object { $_.ToString('x2') }) -join '')
 }
 
 function New-Package {
