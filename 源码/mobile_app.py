@@ -225,12 +225,13 @@ def load_quote_extras(codes, max_age=1800):
     # 1) 批量实时快照
     for i in range(0, len(need), 30):
         part = need[i:i + 30]
+        ysym = [x.replace(".", "-") for x in part]
         url = ("https://query1.finance.yahoo.com/v7/finance/quote?symbols="
-               + urllib.parse.quote(",".join(part)) + "&crumb=" + urllib.parse.quote(crumb))
+               + urllib.parse.quote(",".join(ysym)) + "&crumb=" + urllib.parse.quote(crumb))
         try:
             d = json.loads(op.open(url, timeout=25).read())
             for q in (d.get("quoteResponse") or {}).get("result") or []:
-                c = (q.get("symbol") or "").upper()
+                c = (q.get("symbol") or "").upper().replace("-", ".")
                 shares = q.get("sharesOutstanding") or 0
                 vol = q.get("regularMarketVolume") or 0
                 cache.setdefault(c, {}).update({
@@ -257,7 +258,7 @@ def load_quote_extras(codes, max_age=1800):
             continue
         try:
             u = ("https://query1.finance.yahoo.com/v8/finance/chart/"
-                 + urllib.parse.quote(c) + "?range=5y&interval=1d")
+                 + urllib.parse.quote(c.replace(".", "-")) + "?range=5y&interval=1d")
             d = json.loads(op.open(u, timeout=25).read())
             res = (d["chart"]["result"] or [None])[0]
             ts = res["timestamp"]
