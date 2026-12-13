@@ -186,6 +186,106 @@ def pct_over_days(closes, price, days):
     return (float(price) / base - 1) * 100
 
 
+# ---------------------------------------------------------------- 行情补全（Yahoo）
+QUOTE_CACHE = os.path.abspath(os.path.join(HERE, "..", "行情补全缓存.json"))
+
+
+def _yahoo_session():
+    import urllib.request, http.cookiejar
+    cj = http.cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+    op.addheaders = [("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")]
+    try:
+        op.open("https://fc.yahoo.com", timeout=10).read()
+    except Exception:
+        pass
+    try:
+        crumb = op.open("https://query1.finance.yahoo.com/v1/test/getcrumb", timeout=10).read().decode()
+    except Exception:
+        crumb = ""
+    return op, crumb
+
+
+def load_quote_extras(codes, max_age=1800):
+    """返回 {code: {price,pct,prev,open,high,low,hi52,lo52,pe,fpe,div,turn,y2,...}}，本地缓存 max_age 秒。"""
+    import time, urllib.request, urllib.parse
+    cache = {}
+    try:
+        with open(QUOTE_CACHE, "r", encoding="utf-8") as f:
+            cache = json.load(f) or {}
+    except Exception:
+        cache = {}
+    now = time.time()
+    codes = [c for c in codes if c]
+    need = [c for c in codes if now - (cache.get(c, {}).get("_ts") or 0) > max_age]
+    if not need:
+        return {c: cache.get(c, {}) for c in codes}
+
+    op, crumb = _yahoo_session()
+    # 1) 批量实时快照
+    for i in range(0, len(need), 30):
+        part = need[i:i + 30]
+        url = ("https://query1.finance.yahoo.com/v7/finance/quote?symbols="
+               + urllib.parse.quote(",".join(part)) + "&crumb=" + urllib.parse.quote(crumb))
+        try:
+            d = json.loads(op.open(url, timeout=25).read())
+            for q in (d.get("quoteResponse") or {}).get("result") or []:
+                c = (q.get("symbol") or "").upper()
+                shares = q.get("sharesOutstanding") or 0
+                vol = q.get("regularMarketVolume") or 0
+                cache.setdefault(c, {}).update({
+                    "price": q.get("regularMarketPrice"),
+                    "pct": q.get("regularMarketChangePercent"),
+                    "prev": q.get("regularMarketPreviousClose"),
+                    "open": q.get("regularMarketOpen"),
+                    "high": q.get("regularMarketDayHigh"),
+                    "low": q.get("regularMarketDayLow"),
+                    "hi52": q.get("fiftyTwoWeekHigh"),
+                    "lo52": q.get("fiftyTwoWeekLow"),
+                    "pe": q.get("trailingPE"),
+                    "fpe": q.get("forwardPE"),
+                    "div": q.get("dividendYield"),
+                    "turn": (round(vol / shares * 100, 4) if shares else None),
+                    "_ts": now,
+                })
+        except Exception:
+            pass
+
+    # 2) 两年收益（缺 y2 的才拉历史）
+    for c in need:
+        if cache.get(c, {}).get("y2") not in (None, ""):
+            continue
+        try:
+            u = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+                 + urllib.parse.quote(c) + "?range=5y&interval=1d")
+            d = json.loads(op.open(u, timeout=25).read())
+            res = (d["chart"]["result"] or [None])[0]
+            ts = res["timestamp"]
+            cl = res["indicators"]["quote"][0]["close"]
+            pairs = [(t, v) for t, v in zip(ts, cl) if v]
+            if len(pairs) > 60:
+                last_t, last_c = pairs[-1]
+                cut = last_t - 730 * 86400
+                base = None
+                for t, v in pairs:
+                    if t <= cut:
+                        base = v
+                    else:
+                        break
+                if base:
+                    cache.setdefault(c, {})["y2"] = round((last_c / base - 1) * 100, 2)
+        except Exception:
+            pass
+
+    try:
+        os.makedirs(os.path.dirname(QUOTE_CACHE), exist_ok=True)
+        with open(QUOTE_CACHE, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+    return {c: cache.get(c, {}) for c in codes}
+
+
 # ---------------------------------------------------------------- 行情兜底
 def _closes(data):
     out = {}
@@ -288,7 +388,6 @@ def build_payload(data, quotes=None, log=None):
             "shares": round(p["shares"], 4), "avg": f2(p["avg_cost"], 3), "dil": f2(p["diluted_cost"], 3),
             "value": f2(price * p["shares"]), "fl": f2(fl), "locked": f2(locked), "div": f2(div),
             "cum": f2(fl + locked), "today": f2(today_pnl),
-            "cum_pct": (f2((fl + locked) / (p["diluted_cost"] * p["shares"]) * 100, 2) if p["shares"] and p["diluted_cost"] else None),
             "sec": sector_of(code),
             "r30": (None if pct_over_days(m, price, 30) is None else f2(pct_over_days(m, price, 30))),
             "r90": (None if pct_over_days(m, price, 90) is None else f2(pct_over_days(m, price, 90))),
@@ -443,7 +542,6 @@ def build_payload(data, quotes=None, log=None):
                         "avg": f2(avg, 3), "price": f2(price, 3), "value": f2(mvx),
                         "fl": f2(fl), "locked": f2(locked), "div": f2(div),
                         "cum": f2(fl + locked), "txs": rowsx, "plan": plan,
-                        "cum_pct": (f2((fl + locked) / (avg * shares) * 100, 2) if shares and avg else None),
                         "chg": f2((price - _prev) / _prev * 100 if _prev else 0.0),
                         "r30": (None if pct_over_days(_cl, price, 30) is None else f2(pct_over_days(_cl, price, 30))),
                         "r90": (None if pct_over_days(_cl, price, 90) is None else f2(pct_over_days(_cl, price, 90))),
@@ -492,41 +590,61 @@ def build_payload(data, quotes=None, log=None):
     erows.sort(key=lambda r: (0, r["days"]) if r["state"] == "待公布"
                else ((1, -r["days"]) if r["state"] == "已公布" else (2, 0)))
 
-    # ---- 拟加仓
+    # ---- 拟加仓（自选 + 当前持仓），含两年至今收益
     snap = {k: v for k, v in (data.get("watch_snapshot") or {}).items() if isinstance(v, dict)}
-    watch = []
+    held = {r["code"]: r for r in rows}
+    codes = []
     for code in (data.get("watchlist") or []):
         c = (code or "").upper()
-        v = snap.get(c) or snap.get(code) or {}
+        if c and c not in codes:
+            codes.append(c)
+    for r in rows:
+        if r["shares"] > 0 and r["code"] not in codes:
+            codes.append(r["code"])
+    ext = load_quote_extras(codes) if codes else {}
+    watch = []
+    for c in codes:
+        v = snap.get(c) or {}
+        e = ext.get(c) or {}
+        h = held.get(c)
+        keys_, m_ = closes.get(c, ([], {}))
+        price = e.get("price") or v.get("price") or (h["price"] if h else None)
+
+        def _p(days, _m=m_, _p0=price):
+            x = pct_over_days(_m, _p0, days) if (_m and _p0) else None
+            return None if x is None else f2(x)
+
+        y1 = f2((v.get("y1") or 0) * 100, 2) if v.get("y1") is not None else _p(252)
+        _div = e.get("div")
+        if _div is None and v.get("div") is not None:
+            _div = (v.get("div") * 100) if abs(v.get("div")) < 1 else v.get("div")
         watch.append({
-            "code": c, "name": v.get("name") or c,
-            "price": f2(v.get("price"), 3), "chg": f2((v.get("pct") or 0) * 100, 2),
-            "mtd": f2((v.get("mtd") or 0) * 100, 2), "m3": f2((v.get("m3") or 0) * 100, 2),
-            "y1": f2((v.get("y1") or 0) * 100, 2),
-            "pe": (None if v.get("pe") is None else f2(v.get("pe"), 1)),
-            "fpe": (None if v.get("fpe") is None else f2(v.get("fpe"), 1)),
-            "turn": (None if v.get("turnover") is None else f2(v.get("turnover") * 100, 2)),
-            "lo52": f2(v.get("lo52"), 2) if v.get("lo52") else None,
-            "hi52": f2(v.get("hi52"), 2) if v.get("hi52") else None,
-            "div": f2(v.get("div"), 2) if v.get("div") else None,
-            "open": f2(v.get("open"), 3) if v.get("open") else None,
-            "high": f2(v.get("high"), 3) if v.get("high") else None,
-            "low": f2(v.get("low"), 3) if v.get("low") else None,
-            "prev": f2(v.get("prev"), 3) if v.get("prev") else None,
-            "type": v.get("type") or "",
+            "code": c, "name": v.get("name") or (h["name"] if h else c),
+            "held": bool(h and h["shares"] > 0),
+            "shares": (round(h["shares"], 4) if h and h["shares"] else None),
+            "price": f2(price, 3) if price else None,
+            "chg": (f2(e["pct"], 2) if e.get("pct") is not None else
+                    (f2((v.get("pct") or 0) * 100, 2) if v.get("pct") is not None else _p(1))),
+            "mtd": (f2((v.get("mtd") or 0) * 100, 2) if v.get("mtd") is not None else _p(21)),
+            "m3": (f2((v.get("m3") or 0) * 100, 2) if v.get("m3") is not None else _p(63)),
+            "y1": y1,
+            "y2": (e.get("y2") if e.get("y2") is not None else _p(504)),
+            "pe": (f2(e["pe"], 1) if e.get("pe") is not None else
+                   (None if v.get("pe") is None else f2(v.get("pe"), 1))),
+            "fpe": (f2(e["fpe"], 1) if e.get("fpe") is not None else
+                    (None if v.get("fpe") is None else f2(v.get("fpe"), 1))),
+            "turn": (f2(e["turn"], 2) if e.get("turn") is not None else
+                     (None if v.get("turnover") is None else f2(v.get("turnover") * 100, 2))),
+            "lo52": f2(e["lo52"] if e.get("lo52") else v.get("lo52"), 2) if (e.get("lo52") or v.get("lo52")) else None,
+            "hi52": f2(e["hi52"] if e.get("hi52") else v.get("hi52"), 2) if (e.get("hi52") or v.get("hi52")) else None,
+            "div": (f2(_div, 2) if _div else None),
+            "open": f2(e["open"] if e.get("open") else v.get("open"), 3) if (e.get("open") or v.get("open")) else None,
+            "high": f2(e["high"] if e.get("high") else v.get("high"), 3) if (e.get("high") or v.get("high")) else None,
+            "low": f2(e["low"] if e.get("low") else v.get("low"), 3) if (e.get("low") or v.get("low")) else None,
+            "prev": f2(e["prev"] if e.get("prev") else v.get("prev"), 3) if (e.get("prev") or v.get("prev")) else None,
+            "type": v.get("type") or ("" if not h else "EQUITY"),
         })
-    # 快照里有但清单里没有的也补上
-    for c, v in snap.items():
-        if (c or "").upper() not in [w["code"] for w in watch]:
-            watch.append({"code": (c or "").upper(), "name": v.get("name") or c,
-                          "price": f2(v.get("price"), 3), "chg": f2((v.get("pct") or 0) * 100, 2),
-                          "mtd": f2((v.get("mtd") or 0) * 100, 2),
-                          "m3": f2((v.get("m3") or 0) * 100, 2),
-                          "y1": f2((v.get("y1") or 0) * 100, 2),
-                          "pe": v.get("pe"), "fpe": v.get("fpe"), "turn": None,
-                          "lo52": v.get("lo52"), "hi52": v.get("hi52"), "div": v.get("div"),
-                          "open": v.get("open"), "high": v.get("high"), "low": v.get("low"),
-                          "prev": v.get("prev"), "type": v.get("type") or ""})
+    watch.sort(key=lambda w: (0 if w["held"] else 1, w["code"]))
 
     payload = {
         "meta": {
