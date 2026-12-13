@@ -194,7 +194,7 @@ function renderPos(){
       <div><div class="l">今日</div><div class="v mono ${cls(r.today)}">${sgn(r.today)}</div></div>
       <div><div class="l">浮动</div><div class="v mono ${cls(r.fl)}">${sgn(r.fl)}</div></div>
       <div><div class="l">已锁定</div><div class="v mono ${cls(r.locked)}">${sgn(r.locked)}</div></div>
-      <div><div class="l">累计</div><div class="v mono ${cls(r.cum)}">${sgn(r.cum)}</div></div>
+      <div><div class="l">累计</div><div class="v mono ${cls(r.cum)}">${sgn(r.cum)}<div class="mini mono ${cls(r.cum_pct)}">${r.cum_pct==null?'':pct(r.cum_pct)}</div></div></div>
       <div><div class="l">占比</div><div class="v mono">${fmt(r.weight,1)}%</div></div>
     </div>
     <div class="grid3 g" style="margin-top:6px">
@@ -397,7 +397,7 @@ function renderStock(){
           <div class="mini" style="margin-top:2px">${d.shares>0?fmt(d.shares,2)+' 股 · 摊薄 '+fmt(d.avg,3):'已清仓'}</div></div>
         <div style="text-align:right">
           <div class="big mono ${cls(d.cum)}">${sgn(d.cum)}</div>
-          <div class="mini">累计盈亏</div>
+          <div class="mini">累计盈亏 <span class="mono ${cls(d.cum_pct)}">${d.cum_pct==null?'':pct(d.cum_pct)}</span></div>
         </div>
       </div>
       <div class="grid4 g">
