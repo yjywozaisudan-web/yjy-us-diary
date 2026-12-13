@@ -194,7 +194,7 @@ function renderPos(){
       <div><div class="l">今日</div><div class="v mono ${cls(r.today)}">${sgn(r.today)}</div></div>
       <div><div class="l">浮动</div><div class="v mono ${cls(r.fl)}">${sgn(r.fl)}</div></div>
       <div><div class="l">已锁定</div><div class="v mono ${cls(r.locked)}">${sgn(r.locked)}</div></div>
-      <div><div class="l">累计</div><div class="v mono ${cls(r.cum)}">${sgn(r.cum)}<div class="mini mono ${cls(r.cum_pct)}">${r.cum_pct==null?'':pct(r.cum_pct)}</div></div></div>
+      <div><div class="l">累计</div><div class="v mono ${cls(r.cum)}">${sgn(r.cum)}</div></div>
       <div><div class="l">占比</div><div class="v mono">${fmt(r.weight,1)}%</div></div>
     </div>
     <div class="grid3 g" style="margin-top:6px">
@@ -397,7 +397,7 @@ function renderStock(){
           <div class="mini" style="margin-top:2px">${d.shares>0?fmt(d.shares,2)+' 股 · 摊薄 '+fmt(d.avg,3):'已清仓'}</div></div>
         <div style="text-align:right">
           <div class="big mono ${cls(d.cum)}">${sgn(d.cum)}</div>
-          <div class="mini">累计盈亏 <span class="mono ${cls(d.cum_pct)}">${d.cum_pct==null?'':pct(d.cum_pct)}</span></div>
+          <div class="mini">累计盈亏</div>
         </div>
       </div>
       <div class="grid4 g">
@@ -469,7 +469,7 @@ function renderWatch(){
     <div class="card">
       <div class="row">
         <div><span class="nm">${esc(w.name)}</span><span class="cd">${w.code}</span>
-          <div class="mini">${w.type==='ETF'?'ETF（无市盈率）':''}</div></div>
+          <div class="mini">${w.held?`<span style="background:#eef3ea;border:1px solid #dde5d6;border-radius:6px;padding:0 4px;margin-right:4px">持仓 ${fmt(w.shares,2)} 股</span>`:''}${w.type==='ETF'?'ETF（无市盈率）':''}</div></div>
         <div style="text-align:right">
           <div class="big mono">${w.price?fmt(w.price,3):'—'}</div>
           <div class="mini mono ${cls(w.chg)}">${pct(w.chg)}</div>
@@ -479,6 +479,7 @@ function renderWatch(){
         <div><div class="l">本月</div><div class="v mono ${cls(w.mtd)}">${pct(w.mtd)}</div></div>
         <div><div class="l">3个月</div><div class="v mono ${cls(w.m3)}">${pct(w.m3)}</div></div>
         <div><div class="l">1年</div><div class="v mono ${cls(w.y1)}">${pct(w.y1)}</div></div>
+        <div><div class="l">2年</div><div class="v mono ${cls(w.y2)}">${w.y2==null?'—':pct(w.y2)}</div></div>
         <div><div class="l">换手率</div><div class="v mono">${w.turn==null?'—':fmt(w.turn,2)+'%'}</div></div>
         <div><div class="l">市盈率TTM</div><div class="v mono">${w.pe==null?'—':fmt(w.pe,1)}</div></div>
         <div><div class="l">远期PE</div><div class="v mono">${w.fpe==null?'—':fmt(w.fpe,1)}</div></div>
@@ -494,7 +495,7 @@ function renderWatch(){
     <input class="search" id="wq" placeholder="搜索拟加仓代码或名称" value="${esc(watchQ)}">
     <div class="mini" style="margin:-4px 0 8px">${S.counts.watch} 只 · 只读行情，不下单</div>
     ${cards || '<div class="empty">自选池是空的，请在电脑版「拟加仓」里添加代码并刷新数据</div>'}
-    <div class="hint">本月＝本月至今；3个月≈63 个交易日；1年＝最近一年；换手率＝成交量÷流通股本。ETF 没有市盈率/换手率。</div>`;
+    <div class="hint">持仓股已并入本页，带「持仓」标记；本月＝本月至今；3个月≈63 个交易日；1年≈252 个交易日；2年≈504 个交易日；换手率＝成交量÷流通股本。ETF 没有市盈率/换手率。</div>`;
   $('#wq').addEventListener('input', e=>{ watchQ=e.target.value; const p=e.target.selectionStart; renderWatch();
     const el=$('#wq'); if(el){ el.focus(); el.setSelectionRange(p,p);} });
 }
