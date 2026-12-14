@@ -49,6 +49,7 @@ def collect(store, quotes=None, log=None):
         _r30 = app.pct_over_days(_cl, price, 30)
         _r90 = app.pct_over_days(_cl, price, 90)
         _r365 = app.pct_over_days(_cl, price, 365)
+        _r730 = app.pct_over_days(_cl, price, 730)
         rows.append({
             "code": code, "name": p["name"] or code,
             "price": _fmt(price), "chg": _fmt((price - prev) / prev * 100 if prev else 0),
@@ -58,6 +59,7 @@ def collect(store, quotes=None, log=None):
             "r30": (None if _r30 is None else _fmt(_r30)),
             "r90": (None if _r90 is None else _fmt(_r90)),
             "r365": (None if _r365 is None else _fmt(_r365)),
+            "r730": (None if _r730 is None else _fmt(_r730)),
         })
     mv = sum(r["value"] for r in rows)
     for r in rows:
@@ -476,6 +478,7 @@ function renderPos(){
         <div><span>近30日</span><b class="${cls(r.r30)}">${r.r30===null?'—':pct(r.r30)}</b></div>
         <div><span>近90日</span><b class="${cls(r.r90)}">${r.r90===null?'—':pct(r.r90)}</b></div>
         <div><span>近1年</span><b class="${cls(r.r365)}">${r.r365===null?'—':pct(r.r365)}</b></div>
+        <div><span>近2年</span><b class="${cls(r.r730)}">${r.r730==null?'—':pct(r.r730)}</b></div>
       </div>
     </div>`;
   /* 按大类分组：组头为该大类的只数、市值、占比、浮动合计；组按市值从大到小 */
