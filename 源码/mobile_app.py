@@ -624,6 +624,7 @@ def build_payload(data, quotes=None, log=None):
             "held": bool(h and h["shares"] > 0),
             "shares": (round(h["shares"], 4) if h and h["shares"] else None),
             "price": f2(price, 3) if price else None,
+            "avg": (f2(h["avg"], 3) if (h and h.get("shares") and h.get("avg")) else None),
             "chg": (f2(e["pct"], 2) if e.get("pct") is not None else
                     (f2((v.get("pct") or 0) * 100, 2) if v.get("pct") is not None else _p(1))),
             "mtd": (f2((v.get("mtd") or 0) * 100, 2) if v.get("mtd") is not None else _p(21)),
