@@ -663,6 +663,7 @@ def build_payload(data, quotes=None, log=None):
                          "hi": f2(intraday.get("hi")), "lo": f2(intraday.get("lo")),
                          "date": intraday.get("date") or ""},
         },
+        "idx": ((data.get("indices") or {}).get("items") or []),
         "kpi": {"mv": f2(mv), "cash": f2(cash), "total": f2(total), "principal": f2(principal),
                 "float": f2(float_pnl), "realized": f2(realized), "cum": f2(cum),
                 "cum_pct": f2(cum / principal * 100 if principal else 0),
