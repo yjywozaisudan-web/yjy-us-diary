@@ -349,6 +349,12 @@ def session_date_str():
     return (datetime.datetime.utcnow() - datetime.timedelta(hours=5)).strftime("%Y-%m-%d")
 
 
+def mmdd(d):
+    """把 YYYY-MM-DD 缩成 MM-DD，拿不到就原样返回"""
+    d = str(d or "")
+    return d[5:] if len(d) >= 10 and d[4] == "-" else d
+
+
 def fmt_money(v, nd=2):
     if v is None:
         v = 0.0
@@ -1377,6 +1383,7 @@ class MainWindow(QMainWindow):
                                 "（换算迪拜时间约 13:00-18:30）")
         self.lbl_post.setToolTip("盘后盈亏：美东 16:00-20:00 各家盘后价相对当日收盘的合计盈亏\n"
                                  "（换算迪拜时间约次日 01:00-05:00）")
+        self._head_titles = {}
         pairs = [("今日盈亏", self.lbl_today), ("盘前盈亏", self.lbl_pre), ("盘后盈亏", self.lbl_post),
                  ("浮动盈亏", self.lbl_float), ("现金", self.lbl_cash),
                  ("累计盈亏", self.lbl_cum), ("总资产", self.lbl_total), ("本金", self.lbl_principal),
@@ -1387,6 +1394,7 @@ class MainWindow(QMainWindow):
             t = QLabel(title)
             t.setStyleSheet("color:#6E7B6B;font-size:8pt;")
             t.setAlignment(Qt.AlignRight)
+            self._head_titles[title] = t
             lab.setAlignment(Qt.AlignRight)
             lab.setMinimumWidth(100)
             lab.setStyleSheet("color:#2F3B31;font-weight:600;")
@@ -2285,6 +2293,19 @@ class MainWindow(QMainWindow):
         self._set_prepost(self.lbl_post, post_pnl, post_pnl / post_base * 100 if post_base else 0.0,
                           post_n, "盘后", post_day)
 
+        # 顶栏三栏标注数据日期，避免把昨天的数当成今天
+        try:
+            self._head_titles["今日盈亏"].setText("今日盈亏 " + mmdd(self._pnl_date()))
+            self._head_titles["盘前盈亏"].setText(
+                "盘前盈亏" + ((" " + mmdd(pre_day)) if pre_day else ""))
+            self._head_titles["盘后盈亏"].setText(
+                "盘后盈亏" + ((" " + mmdd(post_day)) if post_day else ""))
+            self._head_titles["今日盈亏"].setToolTip(
+                "数据日 %s（美东）；= 各股现价相对上一个交易日收盘的差额 × 当前持仓。"
+                % (self._pnl_date() or "—"))
+        except Exception:
+            pass
+
         self.lbl_mv.setText(fmt_money(mv))
         self.lbl_mv.setStyleSheet(f"color:{UP_COLOR if today_pnl >= 0 else DOWN_COLOR}")
         self._set_pnl(self.lbl_today, today_pnl, today_pnl / mv * 100 if mv else 0)
@@ -2621,6 +2642,25 @@ class MainWindow(QMainWindow):
                         it.setForeground(QColor(c))
                 self.tbl_stk_tx.setItem(i, col, it)
             self.tbl_stk_tx.setRowHeight(i, 26)
+
+    def _pnl_date(self):
+        """今日盈亏对应的交易日：盘中/盘后按美东当天，收盘数据没补齐时退回落盘的最近收盘日"""
+        try:
+            et = us_eastern_now()
+        except Exception:
+            et = None
+        today = et.strftime("%Y-%m-%d") if et else ""
+        latest = ""
+        for _m in (self.store.data.get("daily_closes") or {}).values():
+            if isinstance(_m, dict) and _m:
+                _d = max(_m)
+                if _d > latest:
+                    latest = _d
+        if today and latest >= today:
+            return today
+        if et is not None and et.weekday() < 5 and (et.hour * 60 + et.minute) >= 9 * 60 + 30:
+            return today or latest
+        return latest or today
 
     def _set_prepost(self, label, val, pct, n, which, day):
         """盘前/盘后一栏：没有数据就显示 —，有就按涨绿跌红显示金额 + 百分比"""
