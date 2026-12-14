@@ -547,6 +547,7 @@ def build_payload(data, quotes=None, log=None):
                         "r30": (None if pct_over_days(_cl, price, 30) is None else f2(pct_over_days(_cl, price, 30))),
                         "r90": (None if pct_over_days(_cl, price, 90) is None else f2(pct_over_days(_cl, price, 90))),
                         "r365": (None if pct_over_days(_cl, price, 365) is None else f2(pct_over_days(_cl, price, 365))),
+                        "r730": (None if pct_over_days(_cl, price, 730) is None else f2(pct_over_days(_cl, price, 730))),
                         "sec": (hold.get("sec") if hold else "")}
 
     # ---- 交易 / 转账流水
