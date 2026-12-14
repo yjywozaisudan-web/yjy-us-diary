@@ -1774,21 +1774,22 @@ class MainWindow(QMainWindow):
         wrow.addWidget(self.lbl_watch_sum, 1)
         wv.addLayout(wrow)
 
-        self.tbl_watch = QTableWidget(0, 18)
+        self.tbl_watch = QTableWidget(0, 19)
         self.tbl_watch.setHorizontalHeaderLabels([
-            "代码", "名称", "现价", "涨跌幅%", "本月%", "3个月%", "1年%", "2年%", "市盈率TTM",
-            "远期PE", "换手率%", "52周低", "52周高", "股息率%", "今开", "盘中高", "盘中低", "昨收"])
+            "代码", "名称", "昨收", "现价", "涨跌幅%", "持仓均价", "本月%", "3个月%", "1年%", "2年%",
+            "市盈率TTM", "远期PE", "换手率%", "52周低", "52周高", "股息率%", "今开", "盘中高", "盘中低"])
         self._setup_table(self.tbl_watch)
         hw = self.tbl_watch.horizontalHeader()
         hw.setSectionResizeMode(0, QHeaderView.Fixed)
         hw.setSectionResizeMode(1, QHeaderView.Stretch)
-        for _c, _wd in ((0, 78), (2, 84), (3, 76), (4, 76), (5, 78), (6, 76), (7, 76), (8, 88),
-                        (9, 84), (10, 76), (11, 82), (12, 82), (13, 76),
-                        (14, 80), (15, 80), (16, 80), (17, 80)):
+        for _c, _wd in ((0, 78), (2, 80), (3, 84), (4, 76), (5, 82), (6, 76), (7, 78), (8, 76),
+                        (9, 76), (10, 88), (11, 84), (12, 76), (13, 82), (14, 82), (15, 76),
+                        (16, 80), (17, 80), (18, 80)):
             self.tbl_watch.setColumnWidth(_c, _wd)
         self.tbl_watch.setToolTip(
             "拟加仓：当前持仓自动并入（代码格浅绿底）＋自选池，只读行情、不会下单。\n"
             "本月＝本月至今；3个月≈91 天；1年≈365 天；2年≈730 天；换手率＝成交量÷流通股本。\n"
+            "「持仓均价」＝按你的成交记录加权算出的成本价，只对持仓股显示。\n"
             "ETF 没有市盈率/换手率时显示「—」。数据来自 Yahoo Finance。")
         self.tbl_watch.cellDoubleClicked.connect(self._watch_edit_name)
         wv.addWidget(self.tbl_watch, 1)
@@ -1797,6 +1798,7 @@ class MainWindow(QMainWindow):
             "当前持仓的个股会自动出现在本页（代码格浅绿底），自选池仍然只有你手动添加的代码。"
             "代码按雪球写法录入（BRK.B 自动换成 BRK-B 取数）。右侧列可左右拖动表头调整；"
             "「添加代码」「删除选中」只改自选池，改完自动存盘，双击名称可改中文备注。"
+            "「持仓均价」按你的成交记录加权计算，只对持仓股显示；昨收在现价左边。\n"
             "ETF 不适用市盈率、换手率，写「ETF」或「—」；亏损股市盈率写「亏损」。")
         self.lbl_watch_note.setStyleSheet("color:#6E7B6B;font-size:8pt;")
         self.lbl_watch_note.setWordWrap(True)
@@ -3242,6 +3244,12 @@ class MainWindow(QMainWindow):
         except Exception:
             held = {}
         self._watch_held = held
+        try:
+            _pos = compute_positions(self.store.txs)
+        except Exception:
+            _pos = {}
+        self._watch_avg = {c: (p.get("avg_cost") or 0.0) for c, p in _pos.items()
+                           if (p.get("shares") or 0) > 0}
         # 持仓排前面（按代码），自选池其余保持原顺序
         head = sorted(held)
         tail = [c for c in codes if c not in held]
@@ -3296,25 +3304,27 @@ class MainWindow(QMainWindow):
         name = str(d.get("name") or self._watch_names.get(code) or cn or code)
         price = d.get("price")
         nd = 3 if (isinstance(price, (int, float)) and price < 10) else 2
+        avg = (getattr(self, "_watch_avg", {}) or {}).get(code)
         cells = [
             (0, code, None),
             (1, name, None),
-            (2, self._wf(price, nd), None),
-            (3, self._wp(d.get("pct")), d.get("pct")),
-            (4, self._wp(d.get("mtd")), d.get("mtd")),
-            (5, self._wp(d.get("m3")), d.get("m3")),
-            (6, self._wp(d.get("y1")), d.get("y1")),
-            (7, self._wp(d.get("y2")), d.get("y2")),
-            (8, self._watch_pe(d), None),
-            (9, self._wf(d.get("fpe")), None),
-            (10, self._wp(d.get("turnover")), None),
-            (11, self._wf(d.get("lo52"), nd), None),
-            (12, self._wf(d.get("hi52"), nd), None),
-            (13, self._wp(d.get("div")), d.get("div")),
-            (14, self._wf(d.get("open"), nd), None),
-            (15, self._wf(d.get("high"), nd), None),
-            (16, self._wf(d.get("low"), nd), None),
-            (17, self._wf(d.get("prev"), nd), None),
+            (2, self._wf(d.get("prev"), nd), None),
+            (3, self._wf(price, nd), None),
+            (4, self._wp(d.get("pct")), d.get("pct")),
+            (5, (self._wf(avg, nd) if isinstance(avg, (int, float)) and avg > 0 else "—"), None),
+            (6, self._wp(d.get("mtd")), d.get("mtd")),
+            (7, self._wp(d.get("m3")), d.get("m3")),
+            (8, self._wp(d.get("y1")), d.get("y1")),
+            (9, self._wp(d.get("y2")), d.get("y2")),
+            (10, self._watch_pe(d), None),
+            (11, self._wf(d.get("fpe")), None),
+            (12, self._wp(d.get("turnover")), None),
+            (13, self._wf(d.get("lo52"), nd), None),
+            (14, self._wf(d.get("hi52"), nd), None),
+            (15, self._wp(d.get("div")), d.get("div")),
+            (16, self._wf(d.get("open"), nd), None),
+            (17, self._wf(d.get("high"), nd), None),
+            (18, self._wf(d.get("low"), nd), None),
         ]
         for col, text, tone in cells:
             it = QTableWidgetItem(str(text))
@@ -3328,7 +3338,10 @@ class MainWindow(QMainWindow):
             it0 = tbl.item(i, 0)
             if it0 is not None:
                 it0.setBackground(QColor("#EAF3E3"))
-                it0.setToolTip("当前持仓 %s 股" % (("%g" % sh) if isinstance(sh, (int, float)) else "—"))
+                _a = (getattr(self, "_watch_avg", {}) or {}).get(code)
+                it0.setToolTip("当前持仓 %s 股%s" % (
+                    (("%g" % sh) if isinstance(sh, (int, float)) else "—"),
+                    ("　均价 %s" % self._wf(_a, 3)) if isinstance(_a, (int, float)) and _a > 0 else ""))
 
     def _watch_pe(self, d):
         """ETF 没有市盈率，亏损股也没有，直接标出来，别留空白"""
