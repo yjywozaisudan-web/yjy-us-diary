@@ -1774,28 +1774,29 @@ class MainWindow(QMainWindow):
         wrow.addWidget(self.lbl_watch_sum, 1)
         wv.addLayout(wrow)
 
-        self.tbl_watch = QTableWidget(0, 17)
+        self.tbl_watch = QTableWidget(0, 18)
         self.tbl_watch.setHorizontalHeaderLabels([
-            "代码", "名称", "现价", "涨跌幅%", "本月%", "3个月%", "1年%", "市盈率TTM",
+            "代码", "名称", "现价", "涨跌幅%", "本月%", "3个月%", "1年%", "2年%", "市盈率TTM",
             "远期PE", "换手率%", "52周低", "52周高", "股息率%", "今开", "盘中高", "盘中低", "昨收"])
         self._setup_table(self.tbl_watch)
         hw = self.tbl_watch.horizontalHeader()
         hw.setSectionResizeMode(0, QHeaderView.Fixed)
         hw.setSectionResizeMode(1, QHeaderView.Stretch)
-        for _c, _wd in ((0, 78), (2, 84), (3, 76), (4, 76), (5, 78), (6, 76), (7, 88),
-                        (8, 84), (9, 76), (10, 82), (11, 82), (12, 76),
-                        (13, 80), (14, 80), (15, 80), (16, 80)):
+        for _c, _wd in ((0, 78), (2, 84), (3, 76), (4, 76), (5, 78), (6, 76), (7, 76), (8, 88),
+                        (9, 84), (10, 76), (11, 82), (12, 82), (13, 76),
+                        (14, 80), (15, 80), (16, 80), (17, 80)):
             self.tbl_watch.setColumnWidth(_c, _wd)
         self.tbl_watch.setToolTip(
-            "拟加仓自选池，只读行情、不会下单。\n"
-            "本月＝本月至今；3个月≈63 个交易日；1年＝最近一年；换手率＝成交量÷流通股本。\n"
+            "拟加仓：当前持仓自动并入（代码格浅绿底）＋自选池，只读行情、不会下单。\n"
+            "本月＝本月至今；3个月≈91 天；1年≈365 天；2年≈730 天；换手率＝成交量÷流通股本。\n"
             "ETF 没有市盈率/换手率时显示「—」。数据来自 Yahoo Finance。")
         self.tbl_watch.cellDoubleClicked.connect(self._watch_edit_name)
         wv.addWidget(self.tbl_watch, 1)
 
         self.lbl_watch_note = QLabel(
+            "当前持仓的个股会自动出现在本页（代码格浅绿底），自选池仍然只有你手动添加的代码。"
             "代码按雪球写法录入（BRK.B 自动换成 BRK-B 取数）。右侧列可左右拖动表头调整；"
-            "「添加代码」「删除选中」改完自动存盘，双击名称可改中文备注。"
+            "「添加代码」「删除选中」只改自选池，改完自动存盘，双击名称可改中文备注。"
             "ETF 不适用市盈率、换手率，写「ETF」或「—」；亏损股市盈率写「亏损」。")
         self.lbl_watch_note.setStyleSheet("color:#6E7B6B;font-size:8pt;")
         self.lbl_watch_note.setWordWrap(True)
@@ -3229,12 +3230,23 @@ class MainWindow(QMainWindow):
             return "—"
 
     def _watch_codes(self):
+        """自选池 + 当前持仓（持仓只并入显示，不写进 watchlist）"""
         d = self.store.data
         lst = d.get("watchlist")
         if not isinstance(lst, list) or not lst:
             lst = list(watchlist.DEFAULT_SYMBOLS) if watchlist else []
             d["watchlist"] = lst
-        return [str(x).strip().upper() for x in lst if str(x).strip()]
+        codes = [str(x).strip().upper() for x in lst if str(x).strip()]
+        try:
+            held = positions_on(self.store.txs, "9999-12-31")
+        except Exception:
+            held = {}
+        self._watch_held = held
+        # 持仓排前面（按代码），自选池其余保持原顺序
+        head = sorted(held)
+        tail = [c for c in codes if c not in held]
+        codes = head + tail
+        return codes
 
     def _on_tab_changed(self, idx):
         if getattr(self, "watch_box", None) is not None and self.tabs.widget(idx) is self.watch_box:
@@ -3251,7 +3263,7 @@ class MainWindow(QMainWindow):
         except Exception:
             age = 1e9
         miss_codes = [c for c in codes if not (snap.get(c) or {}).get("price")]
-        if not force and age < 600 and len(snap) > 1 and not miss_codes:
+        if not force and age < 600 and len(snap) > 1 and not miss_codes and int(snap.get("_v") or 0) >= 2:
             self.lbl_watch_sum.setText("更新于 %s（10 分钟内直接看缓存）" % (snap.get("_time") or "—"))
             return
         if watchlist is None:
@@ -3292,16 +3304,17 @@ class MainWindow(QMainWindow):
             (4, self._wp(d.get("mtd")), d.get("mtd")),
             (5, self._wp(d.get("m3")), d.get("m3")),
             (6, self._wp(d.get("y1")), d.get("y1")),
-            (7, self._watch_pe(d), None),
-            (8, self._wf(d.get("fpe")), None),
-            (9, self._wp(d.get("turnover")), None),
-            (10, self._wf(d.get("lo52"), nd), None),
-            (11, self._wf(d.get("hi52"), nd), None),
-            (12, self._wp(d.get("div")), d.get("div")),
-            (13, self._wf(d.get("open"), nd), None),
-            (14, self._wf(d.get("high"), nd), None),
-            (15, self._wf(d.get("low"), nd), None),
-            (16, self._wf(d.get("prev"), nd), None),
+            (7, self._wp(d.get("y2")), d.get("y2")),
+            (8, self._watch_pe(d), None),
+            (9, self._wf(d.get("fpe")), None),
+            (10, self._wp(d.get("turnover")), None),
+            (11, self._wf(d.get("lo52"), nd), None),
+            (12, self._wf(d.get("hi52"), nd), None),
+            (13, self._wp(d.get("div")), d.get("div")),
+            (14, self._wf(d.get("open"), nd), None),
+            (15, self._wf(d.get("high"), nd), None),
+            (16, self._wf(d.get("low"), nd), None),
+            (17, self._wf(d.get("prev"), nd), None),
         ]
         for col, text, tone in cells:
             it = QTableWidgetItem(str(text))
@@ -3309,6 +3322,13 @@ class MainWindow(QMainWindow):
             if isinstance(tone, (int, float)):
                 it.setForeground(QColor(UP_COLOR if tone >= 0 else DOWN_COLOR))
             tbl.setItem(i, col, it)
+        held = getattr(self, "_watch_held", {}) or {}
+        if code in held:
+            sh = held.get(code)
+            it0 = tbl.item(i, 0)
+            if it0 is not None:
+                it0.setBackground(QColor("#EAF3E3"))
+                it0.setToolTip("当前持仓 %s 股" % (("%g" % sh) if isinstance(sh, (int, float)) else "—"))
 
     def _watch_pe(self, d):
         """ETF 没有市盈率，亏损股也没有，直接标出来，别留空白"""
@@ -3345,6 +3365,7 @@ class MainWindow(QMainWindow):
             return
         snap["_ts"] = time.time()
         snap["_time"] = time.strftime("%m-%d %H:%M")
+        snap["_v"] = 2
         self.store.data["watch_snapshot"] = snap
         try:
             self.store.save()
@@ -3385,10 +3406,11 @@ class MainWindow(QMainWindow):
         if not added:
             QMessageBox.information(self, "添加代码", "这些代码已经在自选池里了。")
             return
-        codes.extend(added)
-        self.store.data["watchlist"] = codes
+        wl = [str(x).strip().upper() for x in (self.store.data.get("watchlist") or []) if str(x).strip()]
+        wl.extend(added)
+        self.store.data["watchlist"] = wl
         self.store.save()
-        self._watch_fill(codes, self.store.data.get("watch_snapshot") or {})
+        self._watch_fill(self._watch_codes(), self.store.data.get("watch_snapshot") or {})
         self._watch_refresh(force=True)
 
     def _watch_del(self):
@@ -3398,8 +3420,10 @@ class MainWindow(QMainWindow):
             return
         drop = {self.tbl_watch.item(r, 0).text().strip().upper() for r in rows
                 if self.tbl_watch.item(r, 0) is not None}
+        wl = [str(x).strip().upper() for x in (self.store.data.get("watchlist") or []) if str(x).strip()]
+        wl = [c for c in wl if c not in drop]
+        self.store.data["watchlist"] = wl
         codes = [c for c in self._watch_codes() if c not in drop]
-        self.store.data["watchlist"] = codes
         snap = dict(self.store.data.get("watch_snapshot") or {})
         for c in drop:
             snap.pop(c, None)
