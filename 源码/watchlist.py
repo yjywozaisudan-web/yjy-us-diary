@@ -31,6 +31,11 @@ CN_NAMES = {
     "UUUU": "Energy Fuels", "LULU": "Lululemon", "QCOM": "高通", "MRVL": "迈威尔科技",
     "INTC": "英特尔", "GE": "GE航空航天", "SKHY": "SK海力士", "SPCX": "SpaceX",
     "MU": "美光科技", "TER": "泰瑞达", "QQQM": "纳指100ETF-QQQM", "QQQ": "纳指100ETF-QQQ",
+    "AAPL": "苹果", "MSFT": "微软", "NVDA": "英伟达", "GOOG": "谷歌C", "GOOGL": "谷歌A",
+    "AMZN": "亚马逊", "META": "Meta", "TSLA": "特斯拉", "AVGO": "博通", "ASML": "阿斯麦",
+    "TSM": "台积电", "ORCL": "甲骨文", "NFLX": "奈飞", "PDD": "拼多多", "COIN": "Coinbase",
+    "CRCL": "Circle", "RKLB": "Rocket Lab", "ONDS": "Ondas", "NOK": "诺基亚",
+    "VOO": "标普500ETF-Vanguard", "DRAM": "Roundhill记忆ETF", "HIMS": "Hims & Hers",
 }
 
 
@@ -142,9 +147,9 @@ class WatchService:
                         "type": pr.get("quoteType") or sd.get("quoteType") or "",
                     })
             except Exception:
-                pass        # 日线：区间涨跌 + 52 周高低兜底
+                pass        # 日线：区间涨跌（本月/3个月/1年/2年）+ 52 周高低兜底
         try:
-            ch = self._retry_json("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=1y&interval=1d" % sym, tries=3)
+            ch = self._retry_json("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=5y&interval=1d" % sym, tries=3)
             res = ((ch or {}).get("chart") or {}).get("result") or []
             if res:
                 r0 = res[0]
@@ -158,22 +163,37 @@ class WatchService:
                 closes, highs, lows = q.get("close") or [], q.get("high") or [], q.get("low") or []
                 series = [(t, c) for t, c in zip(ts, closes) if c]
                 if series:
-                    last = series[-1][1]
-                    # 本月：上个月最后一个交易日收盘
+                    last_t, last = series[-1]
                     month_start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
                     prev_month = [c for t, c in series
                                   if datetime.fromtimestamp(t, timezone.utc) < month_start]
                     out["mtd"] = (last / prev_month[-1] - 1) if prev_month and prev_month[-1] else None
-                    out["m3"] = (last / series[-64][1] - 1) if len(series) >= 64 and series[-64][1] else None
-                    out["y1"] = (last / series[0][1] - 1) if series[0][1] else None
+
+                    def _base(days):
+                        cut = last_t - days * 86400
+                        b = None
+                        for t, c in series:
+                            if t <= cut:
+                                b = c
+                            else:
+                                break
+                        return b
+
+                    b3, b1, b2 = _base(91), _base(365), _base(730)
+                    out["m3"] = (last / b3 - 1) if b3 else None
+                    out["y1"] = (last / b1 - 1) if b1 else None
+                    out["y2"] = (last / b2 - 1) if b2 else None
                     if out.get("price") is None:
                         out["price"] = last
-                hs = [h for h in highs if h]
-                ls = [l for l in lows if l]
-                if hs and out.get("hi52") is None:
-                    out["hi52"] = max(hs)
-                if ls and out.get("lo52") is None:
-                    out["lo52"] = min(ls)
+                    # 52 周高低只看最近一年
+                    cut1 = last_t - 365 * 86400
+                    win = [(h, l) for t, h, l in zip(ts, highs, lows) if t >= cut1]
+                    hs = [h for h, _l in win if h]
+                    ls = [l for _h, l in win if l]
+                    if hs and out.get("hi52") is None:
+                        out["hi52"] = max(hs)
+                    if ls and out.get("lo52") is None:
+                        out["lo52"] = min(ls)
         except Exception:
             pass
         if out.get("turnover") is None and out.get("vol") and out.get("shares"):
