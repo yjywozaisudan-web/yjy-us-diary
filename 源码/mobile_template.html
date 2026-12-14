@@ -34,6 +34,8 @@ header{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,var(--
 .ib{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--card);
   color:var(--ink);display:flex;align-items:center;justify-content:center;font-size:15px}
 .ib:active{background:var(--chip)}
+.hidx{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:rgba(255,255,255,.72);margin-top:8px}
+.hidx b{font-variant-numeric:tabular-nums}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:0 0 auto;padding:5px 11px;border-radius:999px;background:var(--chip);color:var(--sub);
@@ -102,6 +104,7 @@ nav .ic{font-size:17px;line-height:1}
       <button class="ib" id="btn-theme" title="切换夜间">◐</button>
     </div>
   </div>
+  <div class="hidx" id="hidx"></div>
   <div class="chips" id="quick"></div>
 </header>
 
@@ -538,8 +541,17 @@ function renderFlow(){
 }
 
 /* ---------------- 视图与刷新 ---------------- */
+function renderIdx(){
+  const el=$('#hidx'); if(!el) return;
+  const items=(S.idx||((S.indices||{}).items)||[]);
+  el.innerHTML = items.length ? items.map(it=>{
+    const c=Number(it.c)||0, cls=c>=0?'up':'down';
+    return `<span>${it.n} <b class="${cls}">${Number(it.p).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ${c>=0?'+':''}${c.toFixed(2)}%</b></span>`;
+  }).join('') : '<span>指数：暂无数据</span>';
+}
 function renderAll(){
   renderHead();
+  renderIdx();
   if (tab==='pos') renderPos();
   if (tab==='pnl') renderPnl();
   if (tab==='stock') renderStock();
@@ -589,6 +601,9 @@ window.addEventListener('resize', ()=>{ if(tab==='pos'){ const cv=$('#cv-pie'); 
 (function init(){
   const th = localStorage.getItem('yjy_theme'); if (th) document.documentElement.setAttribute('data-theme', th);
   renderAll();
+  setInterval(function(){
+    if(document.visibilityState==='visible'){ location.replace(location.pathname+'?t='+Date.now()); }
+  }, 180000);
 })();
 </script>
 </body>
