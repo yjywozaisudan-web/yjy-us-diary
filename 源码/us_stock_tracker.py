@@ -3040,6 +3040,31 @@ class MainWindow(QMainWindow):
         finally:
             self._publishing = False
 
+    def _gh_put_file(self, name, body, hdr, repo, branch, message="update mobile"):
+        """按 contents API 覆盖单个文件；内容相同则跳过，返回是否真的上传"""
+        import base64 as _b64
+        api = f"https://api.github.com/repos/{repo}/contents/{name}"
+        r = requests.get(api, headers=hdr, params={"ref": branch}, timeout=20)
+        sha = None
+        if r.status_code == 200:
+            j = r.json()
+            sha = j.get("sha")
+            if j.get("content"):
+                try:
+                    if _b64.b64decode(j["content"]) == body:
+                        return False
+                except Exception:
+                    pass
+        elif r.status_code != 404:
+            raise RuntimeError(f"读取 {name} 失败 HTTP {r.status_code}")
+        p = {"message": message, "content": _b64.b64encode(body).decode("ascii"), "branch": branch}
+        if sha:
+            p["sha"] = sha
+        r = requests.put(api, headers=hdr, json=p, timeout=40)
+        if r.status_code not in (200, 201):
+            raise RuntimeError(f"上传 {name} 失败 HTTP {r.status_code}: {r.text[:200]}")
+        return True
+
     def _publish_mobile_impl(self, silent=False, refresh=True):
         """导出手机版 -> 覆盖 GitHub 上的 index.html -> 校验线上可访问"""
         import base64
@@ -3108,6 +3133,36 @@ class MainWindow(QMainWindow):
             if not silent:
                 QMessageBox.warning(self, APP_NAME, f"同步失败：\n{e}")
             return False
+
+        # 同时刷新 data.json 与 m.html，保证手机收藏任一地址都能看到同一时点数据
+        def _plog(msg):
+            try:
+                with open(os.path.join(app_dir(), "_publish_err.log"), "a", encoding="utf-8") as _f:
+                    _f.write(f"[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] {msg}\n")
+            except Exception:
+                pass
+
+        try:
+            import mobile_app
+            payload_obj = mobile_app.build_payload(
+                self.store.data, getattr(self, "quotes", {}) or {}, self._daily_log())
+            data_txt = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":"))
+            try:
+                self._gh_put_file("data.json", data_txt.encode("utf-8"), hdr, repo, branch)
+            except Exception as e:
+                _plog("data.json 失败: %r" % (e,))
+            data_url = st["gh_page_url"].rstrip("/") + "/data.json"
+            try:
+                mhtml = mobile_app.render(payload_obj, data_url)
+            except Exception as e:
+                _plog("render 失败，改用 index 同源页面: %r" % (e,))
+                mhtml = body.decode("utf-8", "ignore")
+            try:
+                self._gh_put_file("m.html", mhtml.encode("utf-8"), hdr, repo, branch)
+            except Exception as e:
+                _plog("m.html 失败: %r" % (e,))
+        except Exception as e:
+            _plog("payload 失败: %r" % (e,))
 
         st["last_publish"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         self.store.save()
