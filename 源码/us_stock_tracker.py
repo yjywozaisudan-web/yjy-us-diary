@@ -1493,7 +1493,20 @@ class MainWindow(QMainWindow):
         self.tbl_tr.setHorizontalHeaderLabels(["日期", "操作", "金额", "备注", "删除"])
         self._setup_table(self.tbl_tr, wide_col=None)
         self._apply_other_widths()
-        self.tabs.addTab(self.tbl_tr, "转账记录")
+
+        tr_box = QWidget()
+        trv = QVBoxLayout(tr_box)
+        trv.setContentsMargins(0, 0, 0, 0)
+        trv.setSpacing(6)
+        self.fig_tr = Figure(figsize=(9, 2.3), tight_layout=True)
+        self.canvas_tr = FigureCanvas(self.fig_tr)
+        self.canvas_tr.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.canvas_tr.setFixedHeight(220)
+        self.canvas_tr.setToolTip("出入金累计曲线：绿点上三角＝转入，红点下三角＝转出；"
+                                  "曲线＝累计净入金（本金）")
+        trv.addWidget(self.canvas_tr)
+        trv.addWidget(self.tbl_tr, 1)
+        self.tabs.addTab(tr_box, "转账记录")
 
         chart_box = QWidget()
         cv = QVBoxLayout(chart_box)
@@ -2477,6 +2490,11 @@ class MainWindow(QMainWindow):
             self.tbl_tr.setCellWidget(i, 4, b)
             self.tbl_tr.setRowHeight(i, 28)
         self.tabs.setTabText(2, f"转账记录（{len(trs)}）")
+        if hasattr(self, "fig_tr"):
+            try:
+                self._draw_transfers()
+            except Exception:
+                traceback.print_exc()
 
         if hasattr(self, "fig_pnl"):
             self._draw_daily(getattr(self, "_pnl_days", 91), None)
@@ -3515,6 +3533,69 @@ class MainWindow(QMainWindow):
         ax.tick_params(labelsize=8)
         fig.tight_layout()
         self.canvas_amount.draw()
+
+    def _draw_transfers(self):
+        """转账记录折线图：累计净入金曲线 + 每笔入/出金标记"""
+        fig = self.fig_tr
+        fig.clear()
+        ax = fig.add_subplot(111)
+        trs = sorted(self.store.transfers, key=lambda x: (x.get("date", ""), x.get("id", 0)))
+        if not trs:
+            ax.set_title("转账记录（暂无出入金）", fontsize=10, loc="left", color="#555")
+            ax.set_xticks([])
+            ax.set_yticks([])
+            ax.grid(alpha=0.15, linestyle=":")
+            fig.tight_layout()
+            self.canvas_tr.draw()
+            return
+        from matplotlib import dates as mdates
+        xs, ys, marks, iin, iout = [], [], [], 0.0, 0.0
+        cur = 0.0
+        for r in trs:
+            amt = float(r.get("amount") or 0)
+            up = (r.get("direction") == "转入")
+            cur += amt if up else -amt
+            if up:
+                iin += amt
+            else:
+                iout += amt
+            try:
+                _d = datetime.date.fromisoformat(str(r.get("date") or "")[:10])
+            except Exception:
+                _d = None
+            xs.append(_d)
+            ys.append(cur)
+            marks.append(up)
+        if any(x is None for x in xs):
+            xs = list(range(len(trs)))
+        ax.plot(xs, ys, color="#2d7ff9", linewidth=1.6, zorder=2)
+        ax.fill_between(xs, ys, 0, color="#2d7ff9", alpha=0.10, zorder=1)
+        for x, y, up in zip(xs, ys, marks):
+            ax.scatter([x], [y], marker=("^" if up else "v"), s=32, zorder=3,
+                       color=(UP_COLOR if up else DOWN_COLOR),
+                       edgecolors="white", linewidths=0.5)
+        ax.axhline(0, color="#ccc", linewidth=0.9)
+        if isinstance(xs[0], datetime.date):
+            ax.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=4, maxticks=9))
+            ax.xaxis.set_major_formatter(mdates.DateFormatter("%y-%m"))
+        else:
+            step = max(1, len(xs) // 8)
+            ticks = list(range(0, len(xs), step))
+            if ticks[-1] != len(xs) - 1:
+                ticks.append(len(xs) - 1)
+            ax.set_xticks(ticks)
+            ax.set_xticklabels([str(trs[i].get("date") or "")[5:] for i in ticks], fontsize=7.5)
+        ax.set_title("出入金累计（净入金）　入金 %s ／ 出金 %s ／ 净 %s　共 %d 笔"
+                     % (fmt_money(iin, 0), fmt_money(iout, 0), fmt_money(cur, 0), len(trs)),
+                     fontsize=10, loc="left", color="#555")
+        ax.annotate("%s" % fmt_money(cur, 0), xy=(xs[-1], cur), xytext=(4, 6),
+                    textcoords="offset points", fontsize=8, color="#2d7ff9")
+        ax.set_ylabel("累计净入金(USD)", fontsize=8)
+        ax.grid(alpha=0.25, linestyle=":")
+        ax.tick_params(labelsize=8)
+        ax.margins(x=0.02)
+        fig.tight_layout()
+        self.canvas_tr.draw()
 
     def _draw_pie(self):
         fig = self.fig_pie
