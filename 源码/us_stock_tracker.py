@@ -51,9 +51,9 @@ UP_COLOR = "#2ea44f"
 DOWN_COLOR = "#e05252"
 TYPES = ["买入", "卖出", "除权除息"]
 HEADERS = ["名称/代码", "现价", "涨跌", "盘前涨跌", "市值", "占比", "持仓", "摊薄/成本",
-           "浮动盈亏", "累计盈亏", "30日", "90日", "1年", "操作"]
+           "浮动盈亏", "累计盈亏", "30日", "90日", "1年", "2年", "操作"]
 SORTABLE = {0: "name", 1: "price", 2: "chg", 3: "pre_chg", 4: "value", 5: "weight", 6: "shares",
-            7: "cost", 8: "fl", 9: "cum", 10: "r30", 11: "r90", 12: "r365"}
+            7: "cost", 8: "fl", 9: "cum", 10: "r30", 11: "r90", 12: "r365", 13: "r730"}
 
 # 持仓板块分组：同一大类的代码归到一组，组头按「大类名 + 只数 + 市值 + 占比 + 浮动」显示
 # 想调整归类，直接改这里；没收录的代码会落到「其他」
@@ -1899,11 +1899,11 @@ class MainWindow(QMainWindow):
     def _apply_pos_widths(self):
         hh = self.tbl_pos.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.Stretch)
-        hh.setSectionResizeMode(13, QHeaderView.Fixed)
+        hh.setSectionResizeMode(14, QHeaderView.Fixed)
         for col, wd in ((1, 90), (2, 142), (3, 108), (4, 106), (5, 70), (6, 70),
-                        (7, 142), (8, 158), (9, 158), (10, 76), (11, 76), (12, 76), (13, 166)):
+                        (7, 142), (8, 158), (9, 158), (10, 76), (11, 76), (12, 76), (13, 76), (14, 166)):
             self.tbl_pos.setColumnWidth(col, wd)
-        self.tbl_pos.setMinimumWidth(1360)
+        self.tbl_pos.setMinimumWidth(1440)
 
     def _apply_other_widths(self):
         hx = self.tbl_tx.horizontalHeader()
@@ -2267,6 +2267,7 @@ class MainWindow(QMainWindow):
                          "r30": pct_over_days(_closes, price, 30),
                          "r90": pct_over_days(_closes, price, 90),
                          "r365": pct_over_days(_closes, price, 365),
+                         "r730": pct_over_days(_closes, price, 730),
                          "pre": None, "pre_prev": None, "pre_chg": 0.0, "pre_day": ""})
 
         cash = cash_on(self.store.data)
@@ -2410,12 +2411,13 @@ class MainWindow(QMainWindow):
                 (fmt_pct(r["r30"]) if r.get("r30") is not None else "—", r.get("r30")),
                 (fmt_pct(r["r90"]) if r.get("r90") is not None else "—", r.get("r90")),
                 (fmt_pct(r["r365"]) if r.get("r365") is not None else "—", r.get("r365")),
+                (fmt_pct(r["r730"]) if r.get("r730") is not None else "—", r.get("r730")),
             ]
             for col, (text, color_val) in enumerate(items):
                 it = QTableWidgetItem(text)
                 if col in (1, 3, 4, 5, 6, 7):
                     it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                if col in (2, 8, 9, 10, 11, 12):
+                if col in (2, 8, 9, 10, 11, 12, 13):
                     it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 if color_val is not None:
                     it.setForeground(QColor(UP_COLOR if color_val >= 0 else DOWN_COLOR))
@@ -2431,8 +2433,10 @@ class MainWindow(QMainWindow):
                     it.setToolTip("现价相对 90 个自然日前的收盘价（前复权日线口径）")
                 if col == 12:
                     it.setToolTip("现价相对约一年前的收盘价（前复权日线口径）")
+                if col == 13:
+                    it.setToolTip("现价相对约两年前（730 天）的收盘价；上市不足两年显示 —")
                 self.tbl_pos.setItem(r_i, col, it)
-            self.tbl_pos.setCellWidget(r_i, 13, self._pos_actions(r["code"]))
+            self.tbl_pos.setCellWidget(r_i, 14, self._pos_actions(r["code"]))
             self.tbl_pos.setRowHeight(r_i, 30)
             if self._expanded_code == r["code"]:
                 dr = self.tbl_pos.rowCount()
