@@ -242,6 +242,7 @@ def collect(store, quotes=None, log=None):
         },
         "earnings": {"rows": erows, "fetched": earn.get("fetched", ""),
                      "from": earn.get("from", ""), "to": earn.get("to", "")},
+        "idx": ((data.get("indices") or {}).get("items") or []),
         "positions": rows,
         "ranked": [{"code": r["code"], "name": r["name"], "cum": r["cum"],
                     "fl": r["fl"], "locked": r["locked"]} for r in ranked],
@@ -291,6 +292,8 @@ body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 .kpi span{font-size:11px;color:#aab4c2}
 .ratios{display:flex;gap:14px;margin-top:10px;font-size:12px;color:#aab4c2;flex-wrap:wrap}
 .ratios b{color:#fff;font-weight:600}
+.idx{display:flex;gap:14px;margin-top:8px;font-size:11px;color:#aab4c2;flex-wrap:wrap}
+.idx b{font-variant-numeric:tabular-nums}
 main{padding:12px 12px 4px}
 .card{background:var(--card);border-radius:14px;padding:12px;margin-bottom:12px;
   box-shadow:0 1px 3px rgba(17,24,39,.06)}
@@ -343,6 +346,7 @@ canvas{width:100%;display:block}
   <div class="big" id="total">--</div>
   <div class="kpis" id="kpis"></div>
   <div class="ratios" id="ratios"></div>
+  <div class="idx" id="idx"></div>
 </header>
 
 <main>
@@ -768,6 +772,26 @@ window.addEventListener('resize', ()=>{ done.y=0; done.d=0;
 renderPos(); renderStk(); renderEarn();
 $('#foot').innerHTML = '数据截至 ' + D.session + ' 收盘 · 导出于 ' + D.exported +
   '<br>行情为导出时最新价，盘中要看实时请用电脑版刷新后重新导出';
+})();
+</script>
+<script>
+(function(){
+  var items=(D.idx)||((D.indices||{}).items)||[];
+  var el=document.getElementById('idx');
+  if(el){
+    if(!items.length){ el.innerHTML='<span>指数：暂无数据</span>'; }
+    else {
+      el.innerHTML=items.map(function(it){
+        var c=it.c||0, cls=c>=0?'up':'down';
+        return '<span>'+it.n+' <b class="'+cls+'">'+
+          it.p.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+
+          ' '+((c>=0?'+':'')+c.toFixed(2)+'%')+'</b></span>';
+      }).join('');
+    }
+  }
+  setInterval(function(){
+    if(document.visibilityState==='visible'){ location.replace(location.pathname+'?t='+Date.now()); }
+  }, 180000);
 })();
 </script>
 </body>
