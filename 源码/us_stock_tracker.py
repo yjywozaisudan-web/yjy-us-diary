@@ -929,6 +929,39 @@ class Refresher(QThread):
             self.prepost.emit(pp)
 
 
+INDEX_SYMBOLS = [("^GSPC", "标普500"), ("^IXIC", "纳斯达克"), ("^DJI", "道琼斯")]
+
+
+class IndexFetcher(QThread):
+    """抓三大指数（标普500 / 纳斯达克 / 道琼斯），失败静默"""
+    done = Signal(list)
+
+    def __init__(self, prices):
+        super().__init__()
+        self.prices = prices
+
+    def run(self):
+        out = []
+        for sym, name in INDEX_SYMBOLS:
+            try:
+                res = self.prices._chart(sym, rng="1d", interval="1d", timeout=10)
+                meta = res.get("meta") or {}
+                p = meta.get("regularMarketPrice")
+                prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+                if p is None:
+                    closes = [c for c in ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or [] if c]
+                    p = closes[-1] if closes else None
+                if p:
+                    p = float(p)
+                    prev = float(prev) if prev else p
+                    out.append({"sym": sym, "n": name, "p": p,
+                                "c": (p / prev - 1) * 100 if prev else 0.0})
+            except Exception:
+                pass
+            time.sleep(0.15)
+        self.done.emit(out)
+
+
 class HistoryFetcher(QThread):
     hist_done = Signal()
 
@@ -1408,6 +1441,19 @@ class MainWindow(QMainWindow):
         top.setHorizontalSpacing(18)
         root.addLayout(top)
 
+        # 指数条：标普500 / 纳斯达克 / 道琼斯
+        self.idx_labels = []
+        idxrow = QHBoxLayout()
+        idxrow.setSpacing(20)
+        idxrow.setContentsMargins(2, 0, 2, 0)
+        for _sym, _name in INDEX_SYMBOLS:
+            lab = QLabel(f"{_name}  —")
+            lab.setStyleSheet("color:#6E7B6B;font-weight:600;font-size:9pt;")
+            idxrow.addWidget(lab)
+            self.idx_labels.append(lab)
+        idxrow.addStretch(1)
+        root.addLayout(idxrow)
+
         # 工具栏
         bar = QHBoxLayout()
         self.btn_refresh = QPushButton("刷新行情")
@@ -1435,10 +1481,10 @@ class MainWindow(QMainWindow):
         self.chk_autopub.setChecked(bool(self.store.data["settings"].get("auto_publish", True)))
         self.chk_autopub.setToolTip("每天美东收盘后（16:10 之后）自动把手机版页面发布一次，\n"
                                     "手机上不用做任何操作。取消勾选就只在你点「一键同步手机」时发布。")
-        self.chk_intrapub = QCheckBox("盘中每10分钟同步")
+        self.chk_intrapub = QCheckBox("盘中每3分钟同步")
         self.chk_intrapub.setChecked(bool(self.store.data["settings"].get("auto_publish_intraday", True)))
-        self.chk_intrapub.setToolTip("美股交易时段（美东 9:30-16:00）每 10 分钟把最新行情发布到手机页面，\n"
-                                     "手机重开或刷新就是 10 分钟内的数据；不额外抓行情，只上传页面。")
+        self.chk_intrapub.setToolTip("美股盘前/盘中/盘后（美东 4:00-20:30）每 3 分钟把最新行情发布到手机页面；\n"
+                                     "手机打开或停留在页面上会自动刷新。不额外抓行情，只上传页面。")
         self.chk_group = QCheckBox("板块分组")
         self.chk_group.setChecked(bool(self.store.data["settings"].get("group_by_sector", True)))
         self.chk_group.setToolTip("按大类把同一类型的股票归到一组，组头显示该大类的只数、市值、占比、浮动盈亏\n"
@@ -1862,6 +1908,8 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(900, lambda: self._draw_daily(91, "3月"))
         QTimer.singleShot(2200, self._start_history)
         QTimer.singleShot(3200, self._start_earnings)
+        self._render_indices((self.store.data.get("indices") or {}).get("items") or [])
+        QTimer.singleShot(1500, self._start_indices)
 
     # ---- 表格样式
         yjy_update.install(self)   # 版本标识 / 检查更新 / 写入方标记
@@ -2053,6 +2101,40 @@ class MainWindow(QMainWindow):
             except Exception:
                 traceback.print_exc()
 
+    def _start_indices(self):
+        try:
+            self._idx_worker = IndexFetcher(self.prices)
+            self._idx_worker.done.connect(self._on_indices)
+            self._idx_worker.start()
+        except Exception:
+            traceback.print_exc()
+
+    def _on_indices(self, items):
+        if not items:
+            return
+        self.store.data["indices"] = {
+            "fetched": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "items": items,
+        }
+        self.store.data["idx"] = items  # 供手机端 data.json 直接读取
+        try:
+            self.store.save()
+        except Exception:
+            traceback.print_exc()
+        self._render_indices(items)
+
+    def _render_indices(self, items):
+        m = {it.get("sym"): it for it in (items or [])}
+        for lab, (sym, name) in zip(getattr(self, "idx_labels", []), INDEX_SYMBOLS):
+            it = m.get(sym)
+            if not it or not it.get("p"):
+                lab.setText(f"{name}  —")
+                continue
+            c = it.get("c") or 0.0
+            lab.setText(f"{name}  {it['p']:,.2f}  {c:+.2f}%")
+            lab.setStyleSheet("color:%s;font-weight:600;font-size:9pt;"
+                              % (UP_COLOR if c >= 0 else DOWN_COLOR))
+
     def _auto_tick(self):
         if not self.chk_auto.isChecked():
             return
@@ -2062,6 +2144,9 @@ class MainWindow(QMainWindow):
                 self._last_auto = time.time()
                 self.refresh_quotes()
         self._after_close_catchup()
+        if us_extended_open_now() and time.time() - getattr(self, "_last_idx", 0) >= 90:
+            self._last_idx = time.time()
+            self._start_indices()
         self._auto_publish_check()
         self._intraday_publish_check()
 
@@ -3068,12 +3153,12 @@ class MainWindow(QMainWindow):
             return
         if getattr(self, "_publishing", False):
             return
-        if not us_market_open_now():
+        if not us_extended_open_now():
             return
         try:
-            every = max(3, int(st.get("publish_every_min") or 10))
+            every = max(3, int(st.get("publish_every_min") or 3))
         except Exception:
-            every = 10
+            every = 3
         now = time.time()
         if now - getattr(self, "_last_intra_pub", 0.0) < every * 60:
             return
