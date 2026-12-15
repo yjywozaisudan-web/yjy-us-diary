@@ -1,0 +1,42 @@
+name: cloud-data
+
+on:
+  schedule:
+    # 每 15 分钟（UTC 09:00–01:00，覆盖美东 04:00–20:00 盘前到盘后）
+    - cron: "*/15 9-23,0-1 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cloud-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 拉行情并生成 data.json
+        run: python cloud/build.py
+
+      - name: 发布到 cloud 分支（单提交，不留历史）
+        run: |
+          set -e
+          mkdir -p /tmp/pub
+          cp cloud/data.json /tmp/pub/data.json
+          cd /tmp/pub
+          git init -q
+          git config user.name "yjy-cloud"
+          git config user.email "actions@users.noreply.github.com"
+          git add data.json
+          git commit -qm "cloud data $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/cloud
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
