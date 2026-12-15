@@ -1,0 +1,140 @@
+"""云端行情生成：在 GitHub Actions 里把账本 + Yahoo 行情算成手机端 data.json。
+
+不依赖任何一台电脑。输出 data.json 与桌面程序推送的格式完全一致（复用 mobile_app.build_payload）。
+"""
+import datetime
+import json
+import os
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "源码"))
+
+import mobile_app  # noqa: E402
+
+LEDGER = os.environ.get("LEDGER") or os.path.join(HERE, "ledger.json")
+OUT = os.environ.get("OUT") or os.path.join(HERE, "data.json")
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36"
+INDICES = [("^GSPC", "标普500"), ("^IXIC", "纳斯达克"), ("^DJI", "道琼斯")]
+
+
+def get_json(url, tries=3):
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=25) as r:
+                return json.loads(r.read().decode("utf-8", "replace"))
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(1.5 * (i + 1))
+    print("FAIL", url, last)
+    return None
+
+
+def chart(symbol, rng="3y", interval="1d"):
+    sym = urllib.parse.quote(symbol)
+    url = ("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=%s&interval=%s"
+           "&includePrePost=false" % (sym, rng, interval))
+    j = get_json(url)
+    try:
+        res = j["chart"]["result"][0]
+        return res
+    except Exception:
+        return None
+
+
+def series(res):
+    """返回 (按日期升序的收盘价字典, 最新价, 前收, 最后日期, 当日高, 当日低)"""
+    try:
+        ts = res["timestamp"]
+        q = res["indicators"]["quote"][0]
+        closes = q.get("close") or []
+        highs = q.get("high") or []
+        lows = q.get("low") or []
+        meta = res.get("meta") or {}
+        off = meta.get("gmtoffset") or 0
+    except Exception:
+        return {}, None, None, None, None, None
+    out = {}
+    for i, t in enumerate(ts):
+        c = closes[i] if i < len(closes) else None
+        if not c:
+            continue
+        d = datetime.datetime.fromtimestamp(t + off, datetime.timezone.utc).date().isoformat()
+        out[d] = round(float(c), 4)
+    days = sorted(out)
+    price = meta.get("regularMarketPrice") or (out[days[-1]] if days else None)
+    prev = out[days[-2]] if len(days) >= 2 else (meta.get("previousClose") or meta.get("chartPreviousClose"))
+    hi = lo = None
+    if days:
+        i = len(ts) - 1
+        try:
+            hi = float(highs[i]) if i < len(highs) and highs[i] else None
+            lo = float(lows[i]) if i < len(lows) and lows[i] else None
+        except Exception:
+            hi = lo = None
+    return out, price, prev, (days[-1] if days else None), hi, lo
+
+
+def main():
+    with open(LEDGER, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    quotes = {}
+    closes = data.setdefault("daily_closes", {})
+    hls = data.setdefault("daily_hl", {})
+
+    held = mobile_app.compute_positions(data.get("transactions") or [])
+    codes = [c for c, p in held.items() if p.get("shares", 0) > 1e-9]
+    for c in (data.get("watchlist") or []):
+        c = (c or "").upper()
+        if c and c not in codes:
+            codes.append(c)
+
+    ok = 0
+    for i, code in enumerate(codes):
+        res = chart(code.replace(".", "-"))
+        if not res:
+            continue
+        m, price, prev, last_day, hi, lo = series(res)
+        if not m:
+            continue
+        closes[code] = m
+        if last_day and hi and lo:
+            hls.setdefault(code, {})[last_day] = [round(hi, 4), round(lo, 4)]
+        if price:
+            quotes[code] = (round(float(price), 4), round(float(prev or price), 4))
+            ok += 1
+        if i % 8 == 7:
+            time.sleep(0.4)
+
+    idx = []
+    for sym, nm in INDICES:
+        res = chart(sym, "5d", "1d")
+        m, price, prev, last_day, hi, lo = series(res)
+        if price and prev:
+            idx.append({"sym": sym, "n": nm, "p": round(float(price), 2),
+                        "c": round((float(price) / float(prev) - 1) * 100, 3)})
+    if idx:
+        data["idx"] = idx
+        data["indices"] = {"fetched": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+                           "items": idx}
+
+    payload = mobile_app.build_payload(data, quotes, None)
+    kpi = payload.get("kpi") or {}
+    print("quotes ok=%d/%d  总资产=%s  今日=%s  导出=%s" %
+          (ok, len(codes), kpi.get("total"), kpi.get("today"), (payload.get("meta") or {}).get("exported")))
+    if not quotes:
+        raise SystemExit("没有任何行情，放弃发布")
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    print("wrote", OUT, os.path.getsize(OUT), "bytes")
+
+
+if __name__ == "__main__":
+    main()
