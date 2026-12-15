@@ -2,8 +2,8 @@ name: cloud-data
 
 on:
   schedule:
-    # 每 15 分钟（UTC 09:00–01:00，覆盖美东 04:00–20:00 盘前到盘后）
-    - cron: "*/15 9-23,0-1 * * 1-5"
+    # 每 15 分钟全天
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
