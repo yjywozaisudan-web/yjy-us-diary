@@ -393,6 +393,7 @@ def build_payload(data, quotes=None, log=None):
             "r30": (None if pct_over_days(m, price, 30) is None else f2(pct_over_days(m, price, 30))),
             "r90": (None if pct_over_days(m, price, 90) is None else f2(pct_over_days(m, price, 90))),
             "r365": (None if pct_over_days(m, price, 365) is None else f2(pct_over_days(m, price, 365))),
+            "r730": (None if pct_over_days(m, price, 730) is None else f2(pct_over_days(m, price, 730))),
             "pre": f2(v.get("pre")) if v.get("pre") else None,
             "pre_chg": (f2((v["pre"] - v["prev"]) / v["prev"] * 100)
                         if (v.get("pre") and v.get("prev")) else None),
