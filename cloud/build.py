@@ -126,6 +126,10 @@ def main():
                            "items": idx}
 
     payload = mobile_app.build_payload(data, quotes, None)
+    # 导出时间统一用阿联酋时间，和桌面程序一致（否则云端 UTC 与本地 +4 混比会让手机端选错版本）
+    dxb = datetime.timezone(datetime.timedelta(hours=4))
+    now_dxb = datetime.datetime.now(dxb).strftime("%Y-%m-%d %H:%M")
+    (payload.get("meta") or {})["exported"] = now_dxb
     kpi = payload.get("kpi") or {}
     print("quotes ok=%d/%d  总资产=%s  今日=%s  导出=%s" %
           (ok, len(codes), kpi.get("total"), kpi.get("today"), (payload.get("meta") or {}).get("exported")))
