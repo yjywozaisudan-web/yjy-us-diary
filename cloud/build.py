@@ -81,6 +81,81 @@ def series(res):
     return out, price, prev, (days[-1] if days else None), hi, lo
 
 
+def split_prepost(resp):
+    """把 5 分钟线按美东时段切成 盘前/常规/盘后，取各段最后价（与桌面程序同一算法）"""
+    meta = resp.get("meta") or {}
+    ts = resp.get("timestamp") or []
+    cl = ((resp.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    off = int(meta.get("gmtoffset") or -18000)
+    tz = datetime.timezone(datetime.timedelta(seconds=off))
+    pts = []
+    for i, t in enumerate(ts):
+        c = cl[i] if i < len(cl) else None
+        if c is None:
+            continue
+        pts.append((datetime.datetime.fromtimestamp(int(t), tz), float(c)))
+    if not pts:
+        return None
+    days = {}
+    for d, c in pts:
+        days.setdefault(d.strftime("%Y-%m-%d"), []).append((d.hour * 60 + d.minute, c))
+
+    def last_in(bucket, a, b):
+        v = [c for m, c in bucket if a <= m < b]
+        return v[-1] if v else None
+
+    keys = sorted(days)
+    day = keys[-1]
+    bucket = days[day]
+    pre = last_in(bucket, 240, 570)
+    reg = last_in(bucket, 570, 960)
+    post = last_in(bucket, 960, 1200)
+    prev = None
+    for d in reversed(keys):
+        if d < day:
+            prev = last_in(days[d], 570, 960)
+            if prev is not None:
+                break
+    if prev is None:
+        prev = meta.get("previousClose") or meta.get("chartPreviousClose")
+    now_et = datetime.datetime.now(datetime.timezone.utc).astimezone(tz)
+    mins = now_et.hour * 60 + now_et.minute
+    if now_et.strftime("%Y-%m-%d") != day:
+        phase = "closed"
+    elif 240 <= mins < 570:
+        phase = "pre"
+    elif 570 <= mins < 960:
+        phase = "reg"
+    elif 960 <= mins < 1200:
+        phase = "post"
+    else:
+        phase = "closed"
+    return {"pre": pre, "reg": reg, "post": post,
+            "prev": (float(prev) if prev else None), "day": day, "phase": phase,
+            "asof": now_et.strftime("%H:%M")}
+
+
+def fetch_prepost(codes, timeout=25):
+    out = {}
+    codes = [c for c in dict.fromkeys(codes) if c]
+    for i in range(0, len(codes), 20):
+        chunk = [c.replace(".", "-") for c in codes[i:i + 20]]
+        url = ("https://query1.finance.yahoo.com/v7/finance/spark?symbols="
+               + urllib.parse.quote(",".join(chunk))
+               + "&range=2d&interval=5m&includePrePost=true")
+        j = get_json(url, tries=2)
+        if not j:
+            continue
+        for e in (j.get("spark", {}).get("result") or []):
+            sym = (e.get("symbol") or "").upper().strip().replace("-", ".")
+            resp = (e.get("response") or [{}])[0]
+            info = split_prepost(resp)
+            if sym and info:
+                out[sym] = info
+        time.sleep(0.3)
+    return out
+
+
 def main():
     with open(LEDGER, "r", encoding="utf-8") as f:
         data = json.load(f)
@@ -114,6 +189,11 @@ def main():
             time.sleep(0.4)
 
     idx = []
+    pp = fetch_prepost(codes)
+    if pp:
+        data["prepost"] = {"fetched": datetime.datetime.now(
+            datetime.timezone(datetime.timedelta(hours=4))).strftime("%Y-%m-%d %H:%M"),
+            "items": pp}
     for sym, nm in INDICES:
         res = chart(sym, "5d", "1d")
         m, price, prev, last_day, hi, lo = series(res)
