@@ -137,6 +137,7 @@ const $ = s => document.querySelector(s);
 const fmt = (v, nd=2) => (v===null||v===undefined||isNaN(v)) ? '—'
   : Number(v).toLocaleString('en-US',{minimumFractionDigits:nd, maximumFractionDigits:nd});
 const sgn = (v, nd=2) => (v===null||v===undefined||isNaN(v)) ? '—' : (v>=0?'+':'') + fmt(v, nd);
+const dayAmt = r => (r.prev==null||r.price==null||r.shares==null) ? null : (r.price-r.prev)*r.shares;
 const pct = v => (v===null||v===undefined||isNaN(v)) ? '—' : (v>=0?'+':'') + fmt(v,2) + '%';
 const cls = v => (v>0?'up':(v<0?'down':'flat'));
 const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -187,7 +188,7 @@ function renderPos(){
       </div>
       <div style="text-align:right">
         <div class="big mono">${fmt(r.price)}</div>
-        <div class="mini mono ${cls(r.chg)}">${pct(r.chg)}</div>
+        <div class="mini mono ${cls(r.chg)}">${pct(r.chg)}<span style="margin-left:6px;font-size:11px;opacity:.9">${sgn(dayAmt(r))}</span></div>
       </div>
     </div>
     <div class="grid4 g">
