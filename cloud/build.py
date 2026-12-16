@@ -65,7 +65,10 @@ def series(res):
         c = closes[i] if i < len(closes) else None
         if not c:
             continue
-        d = datetime.datetime.fromtimestamp(t + off, datetime.timezone.utc).date().isoformat()
+        _dt = datetime.datetime.fromtimestamp(t + off, datetime.timezone.utc)
+        if _dt.hour >= 18:  # Yahoo 给 00:00 UTC 时会被偏移推回前一天
+            _dt = datetime.datetime.fromtimestamp(t, datetime.timezone.utc)
+        d = _dt.date().isoformat()
         out[d] = round(float(c), 4)
     days = sorted(out)
     price = meta.get("regularMarketPrice") or (out[days[-1]] if days else None)
