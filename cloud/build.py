@@ -61,8 +61,11 @@ def series(res):
     except Exception:
         return {}, None, None, None, None, None
     out = {}
+    _rmp = meta.get("regularMarketPrice")
     for i, t in enumerate(ts):
         c = closes[i] if i < len(closes) else None
+        if not c and i == len(ts) - 1:
+            c = _rmp  # 当日 bar 未定型时用实时价兜底
         if not c:
             continue
         _dt = datetime.datetime.fromtimestamp(t + off, datetime.timezone.utc)
