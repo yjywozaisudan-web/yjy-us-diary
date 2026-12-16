@@ -188,7 +188,7 @@ function renderPos(){
       </div>
       <div style="text-align:right">
         <div class="big mono">${fmt(r.price)}</div>
-        <div class="mini mono ${cls(r.chg)}">${pct(r.chg)}<span style="margin-left:6px;font-size:11px;opacity:.9">${sgn(dayAmt(r))}</span></div>
+        <div class="mini mono ${cls(r.chg)}">${pct(r.chg)}</div><div class="mini mono ${cls(dayAmt(r))}" style="font-size:11px;opacity:.85;white-space:nowrap">${sgn(dayAmt(r))}</div>
       </div>
     </div>
     <div class="grid4 g">
