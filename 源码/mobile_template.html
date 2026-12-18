@@ -20,7 +20,7 @@
 html,body{margin:0;padding:0;overflow-x:hidden;background:var(--bg);color:var(--ink);
   font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
 body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
-.up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--sub)}
+.up{color:var(--up)!important} .down{color:var(--down)!important} .flat{color:var(--sub)!important}
 .mono{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
 header{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,var(--card),var(--card) 70%,transparent);
   padding:10px 12px 6px;border-bottom:1px solid var(--line)}
@@ -54,7 +54,7 @@ main{padding:10px 12px 4px}
 .grid4>*{min-width:0} .grid3>*{min-width:0} .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 4px;margin-top:8px;font-size:11px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 4px;margin-top:8px;font-size:11px}
 .g .l{color:var(--sub);font-size:10.5px}
-.g .v{font-weight:600;font-size:12.5px;margin-top:1px}
+.g .v.dv{font-weight:900;font-size:15px;text-shadow:0 0 .45px currentColor} .g .v{font-weight:600;font-size:12.5px;margin-top:1px}
 .tag{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--chip);color:var(--sub);font-size:10.5px}
 .mini{font-size:11px;color:var(--sub)}
 .pbar{height:5px;border-radius:3px;background:var(--chip);overflow:hidden;margin-top:7px}
@@ -141,6 +141,8 @@ const fmt = (v, nd=2) => (v===null||v===undefined||isNaN(v)) ? '—'
 const sgn = (v, nd=2) => (v===null||v===undefined||isNaN(v)) ? '—' : (v>=0?'+':'') + fmt(v, nd);
 const pct = v => (v===null||v===undefined||isNaN(v)) ? '—' : (v>=0?'+':'') + fmt(v,2) + '%';
 const cls = v => (v>0?'up':(v<0?'down':'flat'));
+const dnum = r => (r.today!=null? r.today : (r.day!=null? r.day : null));
+const dcol = r => { const v=dnum(r); return v>0?'var(--up)':(v<0?'var(--down)':'var(--sub)'); };
 const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money = v => (v>=0?'$':'-$') + fmt(Math.abs(v));
 
@@ -196,7 +198,7 @@ function renderPos(){
       <div><div class="l">持仓</div><div class="v mono">${fmt(r.shares, r.shares<10?4:2)}</div></div>
       <div><div class="l">市值</div><div class="v mono">${fmt(r.value)}</div></div>
       <div><div class="l">摊薄成本</div><div class="v mono">${fmt(r.avg,3)}</div></div>
-      <div><div class="l">今日</div><div class="v mono ${cls(r.today)}">${sgn(r.today)}</div></div>
+      <div><div class="l">今日</div><div class="v mono dv" style="color:${dcol(r)}">${sgn(dnum(r))}</div></div>
       <div><div class="l">浮动</div><div class="v mono ${cls(r.fl)}">${sgn(r.fl)}</div></div>
       <div><div class="l">已锁定</div><div class="v mono ${cls(r.locked)}">${sgn(r.locked)}</div></div>
       <div><div class="l">累计</div><div class="v mono ${cls(r.cum)}">${sgn(r.cum)}</div></div>
