@@ -142,6 +142,7 @@ const pct = v => (v===null||v===undefined||isNaN(v)) ? '—' : (v>=0?'+':'') + f
 const cls = v => (v>0?'up':(v<0?'down':'flat'));
 const dnum = r => (r.today!=null? r.today : (r.day!=null? r.day : null));
 const dcol = r => { const v=dnum(r); return v>0?'var(--up)':(v<0?'var(--down)':'var(--sub)'); };
+const cvar = v => (v>0?'var(--up)':(v<0?'var(--down)':'var(--sub)'));
 const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money = v => (v>=0?'$':'-$') + fmt(Math.abs(v));
 
@@ -190,7 +191,7 @@ function renderPos(){
       </div>
       <div style="text-align:right">
         <div class="big mono">${fmt(r.price)}</div>
-        <div class="mini mono ${cls(r.chg)}">${pct(r.chg)}</div>
+        <div class="mini mono ${cls(r.chg)}" style="font-weight:900;color:${cvar(r.chg)}">${pct(r.chg)}</div>
       </div>
     </div>
     <div class="grid4 g">
@@ -411,7 +412,7 @@ function renderStock(){
         <div><div class="l">市值</div><div class="v mono">${fmt(d.value)}</div></div>
         <div><div class="l">浮动</div><div class="v mono ${cls(d.fl)}">${sgn(d.fl)}</div></div>
         <div><div class="l">已锁定</div><div class="v mono ${cls(d.locked)}">${sgn(d.locked)}</div></div>
-        <div><div class="l">今日涨跌</div><div class="v mono ${cls(d.chg)}">${pct(d.chg)}</div></div>
+        <div><div class="l">今日涨跌</div><div class="v mono ${cls(d.chg)}" style="font-weight:900;color:${cvar(d.chg)}">${pct(d.chg)}</div></div>
         <div><div class="l">30天</div><div class="v mono ${cls(d.r30)}">${d.r30==null?'—':pct(d.r30)}</div></div>
         <div><div class="l">90天</div><div class="v mono ${cls(d.r90)}">${d.r90==null?'—':pct(d.r90)}</div></div>
         <div><div class="l">1年</div><div class="v mono ${cls(d.r365)}">${d.r365==null?'—':pct(d.r365)}</div></div>
@@ -480,7 +481,7 @@ function renderWatch(){
         <div style="text-align:right">
           <div class="mini mono">昨收 ${w.prev?fmt(w.prev,3):'—'}</div>
           <div class="big mono">${w.price?fmt(w.price,3):'—'}</div>
-          <div class="mini mono ${cls(w.chg)}">${pct(w.chg)}</div>
+          <div class="mini mono ${cls(w.chg)}" style="font-weight:900;color:${cvar(w.chg)}">${pct(w.chg)}</div>
         </div>
       </div>
       <div class="grid4 g">
