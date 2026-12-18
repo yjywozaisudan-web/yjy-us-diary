@@ -141,8 +141,10 @@ const sgn = (v, nd=2) => (v===null||v===undefined||isNaN(v)) ? '—' : (v>=0?'+'
 const pct = v => (v===null||v===undefined||isNaN(v)) ? '—' : (v>=0?'+':'') + fmt(v,2) + '%';
 const cls = v => (v>0?'up':(v<0?'down':'flat'));
 const dnum = r => (r.today!=null? r.today : (r.day!=null? r.day : null));
+const chgAmt = r => dnum(r);
 const dcol = r => { const v=dnum(r); return v>0?'var(--up)':(v<0?'var(--down)':'var(--sub)'); };
 const cvar = v => (v>0?'var(--up)':(v<0?'var(--down)':'var(--sub)'));
+const flpct = r => { const c=(r.avg||0)*(r.shares||0); return c>0 ? (r.fl/c*100) : null; };
 const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money = v => (v>=0?'$':'-$') + fmt(Math.abs(v));
 
@@ -185,29 +187,24 @@ function renderPos(){
   const cards = rs.map(r=>`
   <div class="card" data-code="${r.code}">
     <div class="row">
-      <div>
+      <div style="min-width:0;flex:1 1 auto;overflow:hidden">
         <span class="nm">${esc(r.name)}</span><span class="cd">${r.code}</span>
         <div class="mini" style="margin-top:2px">${esc(r.sec)} · 占比 ${fmt(r.weight,1)}%</div>
       </div>
-      <div style="text-align:right">
+      <div style="text-align:right;flex:0 0 auto">
         <div class="big mono">${fmt(r.price)}</div>
-        <div class="mini mono ${cls(r.chg)}" style="font-weight:900;color:${cvar(r.chg)}">${pct(r.chg)}</div>
+        <div class="mini mono" style="font-weight:900;color:${cvar(r.chg)};white-space:nowrap">${pct(r.chg)}<span style="color:${cvar(chgAmt(r))};margin-left:6px">${sgn(chgAmt(r))}</span></div>
       </div>
     </div>
     <div class="grid4 g">
       <div><div class="l">持仓</div><div class="v mono">${fmt(r.shares, r.shares<10?4:2)}</div></div>
       <div><div class="l">市值</div><div class="v mono">${fmt(r.value)}</div></div>
       <div><div class="l">摊薄成本</div><div class="v mono">${fmt(r.avg,3)}</div></div>
-      <div><div class="l">今日</div><div class="v mono dv" style="color:${dcol(r)}">${sgn(dnum(r))}</div></div>
+      <div><div class="l">浮动比例</div><div class="v mono" style="font-weight:900;color:${cls(r.fl)==='up'?'var(--up)':(cls(r.fl)==='down'?'var(--down)':'var(--sub)')}">${flpct(r)==null?'—':pct(flpct(r))}</div></div>
       <div><div class="l">浮动</div><div class="v mono ${cls(r.fl)}">${sgn(r.fl)}</div></div>
       <div><div class="l">已锁定</div><div class="v mono ${cls(r.locked)}">${sgn(r.locked)}</div></div>
       <div><div class="l">累计</div><div class="v mono ${cls(r.cum)}">${sgn(r.cum)}</div></div>
       <div><div class="l">占比</div><div class="v mono">${fmt(r.weight,1)}%</div></div>
-    </div>
-    <div class="grid3 g" style="margin-top:6px">
-      <div><div class="l">30天</div><div class="v mono ${cls(r.r30)}">${r.r30==null?'—':pct(r.r30)}</div></div>
-      <div><div class="l">90天</div><div class="v mono ${cls(r.r90)}">${r.r90==null?'—':pct(r.r90)}</div></div>
-      <div><div class="l">1年</div><div class="v mono ${cls(r.r365)}">${r.r365==null?'—':pct(r.r365)}</div></div>
     </div>
     ${r.pre?`<div class="mini mono" style="margin-top:6px">盘前 ${fmt(r.pre)} <span class="${cls(r.pre_chg)}">${pct(r.pre_chg)}</span></div>`:''}
     <div class="pbar"><i style="width:${Math.min(100,r.weight)}%"></i></div>
