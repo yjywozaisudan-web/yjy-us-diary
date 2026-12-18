@@ -54,7 +54,7 @@ main{padding:10px 12px 4px}
 .grid4>*{min-width:0} .grid3>*{min-width:0} .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 4px;margin-top:8px;font-size:11px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 4px;margin-top:8px;font-size:11px}
 .g .l{color:var(--sub);font-size:10.5px}
-.g .v.dv{font-weight:900;font-size:15px;text-shadow:0 0 .45px currentColor} .g .v{font-weight:600;font-size:12.5px;margin-top:1px}
+.g .v{font-weight:600;font-size:12.5px;margin-top:1px} .g .v.dv{font-weight:900;font-size:15px;text-shadow:0 0 .45px currentColor}
 .tag{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--chip);color:var(--sub);font-size:10.5px}
 .mini{font-size:11px;color:var(--sub)}
 .pbar{height:5px;border-radius:3px;background:var(--chip);overflow:hidden;margin-top:7px}
@@ -129,8 +129,6 @@ nav .ic{font-size:17px;line-height:1}
 <script>
 const D = __DATA__;
 const DATA_URL = "__DATA_URL__";
-/* 云端账本（GitHub Actions 定时算好推到 cloud 分支）；电脑关机也能更新 */
-const CLOUD_URL = "https://raw.githubusercontent.com/yjywozaisudan-web/yjy-us-diary/cloud/data.json";
 let S = D;                       // 当前数据（联网刷新会替换）
 let tab = 'pos', sec = '全部', sortBy = 'value', q = '';
 let pnlRange = 91, stkSeg = 'stk', flowSeg = 'tx', flowQ = '', stkQ = '', watchQ = '';
@@ -585,28 +583,14 @@ $('#btn-theme').addEventListener('click', ()=>{
   document.querySelector('meta[name=theme-color]').setAttribute('content', next==='night'?'#0f1419':'#f4f6f1');
   renderAll();
 });
-/* 同时问云盘与 Pages，谁的导出时间新用谁 */
-async function pullLatest(){
-  const urls = [CLOUD_URL, DATA_URL].filter(Boolean);
-  let best=null, bestT='';
-  for (const u of urls){
-    try{
-      const r = await fetch(u + (u.indexOf('?')>=0?'&':'?') + 't=' + Date.now(), {cache:'no-store'});
-      if (!r.ok) continue;
-      const j = await r.json();
-      if (!j || !j.rows) continue;
-      const t = ((j.meta||{}).exported)||'';
-      if (!best || t > bestT){ best = j; bestT = t; }
-    }catch(e){}
-  }
-  return best;
-}
 $('#btn-refresh').addEventListener('click', async ()=>{
-  if (!DATA_URL && !CLOUD_URL) { toast('没有配置联网地址，只能看离线快照'); return; }
+  if (!DATA_URL) { toast('没有配置联网地址，只能看离线快照'); return; }
   toast('正在联网取最新数据…');
   try{
-    const j = await pullLatest();
-    if (!j) throw new Error('取不到数据');
+    const r = await fetch(DATA_URL + '?t=' + Date.now(), {cache:'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    if (!j || !j.rows) throw new Error('数据格式不对');
     S = j; renderAll();
     toast('已更新：' + (j.meta.session||'') + ' 收盘 · 导出 ' + (j.meta.exported||''));
   }catch(e){
@@ -619,15 +603,9 @@ window.addEventListener('resize', ()=>{ if(tab==='pos'){ const cv=$('#cv-pie'); 
 (function init(){
   const th = localStorage.getItem('yjy_theme'); if (th) document.documentElement.setAttribute('data-theme', th);
   renderAll();
-  async function tick(){
-    if (document.visibilityState!=='visible') return;
-    try{
-      const j = await pullLatest();
-      if (j && (((j.meta||{}).exported)||'') > (((S.meta||{}).exported)||'')){ S = j; renderAll(); }
-    }catch(e){}
-  }
-  tick();
-  setInterval(tick, 180000);
+  setInterval(function(){
+    if(document.visibilityState==='visible'){ location.replace(location.pathname+'?t='+Date.now()); }
+  }, 180000);
 })();
 </script>
 </body>
