@@ -16,7 +16,28 @@ import datetime
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE_FILE = os.path.join(HERE, "mobile_template.html")
+
+
+def _tpl_candidates():
+    """模板可能被 PyInstaller 打进 _MEIPASS，也可能跟 exe 同目录；逐个找"""
+    out = [os.path.join(HERE, "mobile_template.html")]
+    mei = getattr(sys, "_MEIPASS", None)
+    if mei:
+        out.append(os.path.join(mei, "mobile_template.html"))
+    if getattr(sys, "frozen", False):
+        out.append(os.path.join(os.path.dirname(sys.executable), "mobile_template.html"))
+    out.append(os.path.join(HERE, "源码", "mobile_template.html"))
+    return out
+
+
+def _pick_template():
+    for p in _tpl_candidates():
+        if os.path.exists(p):
+            return p
+    return _tpl_candidates()[0]
+
+
+TEMPLATE_FILE = _pick_template()
 DEFAULT_DATA_URL = "https://yjywozaisudan-web.github.io/yjy-us-diary/data.json"
 
 SECTOR_MAP = {
@@ -393,7 +414,6 @@ def build_payload(data, quotes=None, log=None):
             "r30": (None if pct_over_days(m, price, 30) is None else f2(pct_over_days(m, price, 30))),
             "r90": (None if pct_over_days(m, price, 90) is None else f2(pct_over_days(m, price, 90))),
             "r365": (None if pct_over_days(m, price, 365) is None else f2(pct_over_days(m, price, 365))),
-            "r730": (None if pct_over_days(m, price, 730) is None else f2(pct_over_days(m, price, 730))),
             "pre": f2(v.get("pre")) if v.get("pre") else None,
             "pre_chg": (f2((v["pre"] - v["prev"]) / v["prev"] * 100)
                         if (v.get("pre") and v.get("prev")) else None),
@@ -687,8 +707,13 @@ def build_payload(data, quotes=None, log=None):
 
 # ---------------------------------------------------------------- 输出 HTML
 def load_template():
-    with open(TEMPLATE_FILE, "r", encoding="utf-8") as f:
-        return f.read()
+    for p in [TEMPLATE_FILE] + _tpl_candidates():
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            continue
+    raise FileNotFoundError("找不到手机模板 mobile_template.html（应与程序同目录）")
 
 
 def render(payload, data_url=""):
