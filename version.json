@@ -1,8 +1,8 @@
 {
-  "app_version": "20261220.43",
-  "build_time": "2026-12-20 14:08",
+  "app_version": "20261220.44",
+  "build_time": "2026-12-20 16:55",
   "data_updated": "2026-12-20",
-  "written_at": "2026-12-20 14:35",
+  "written_at": "2026-12-20 17:10",
   "writer": "DESKTOP-DCGTTDJ",
-  "note": "v43: 个股明细新增「下一个派息日」列（TradingView已公告 + Yahoo历史推算）"
+  "note": "v44: 汇率 USD/CNY 每5分钟刷新，不再受「盘中自动刷新」开关影响"
 }
