@@ -1,8 +1,8 @@
 {
-  "app_version": "20261220.42",
-  "build_time": "2026-12-20 12:44",
+  "app_version": "20261220.43",
+  "build_time": "2026-12-20 14:08",
   "data_updated": "2026-12-20",
-  "written_at": "2026-12-20 12:47",
+  "written_at": "2026-12-20 14:35",
   "writer": "DESKTOP-DCGTTDJ",
-  "note": "v42: Wio 已实现 0.00 / 现金校准 2026-12-20 1391.66 / 补发 version.json"
+  "note": "v43: 个股明细新增「下一个派息日」列（TradingView已公告 + Yahoo历史推算）"
 }
