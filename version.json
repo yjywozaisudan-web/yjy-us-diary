@@ -1,10 +1,8 @@
 {
-  "app": "yjy-us-diary",
-  "app_version": "20261218.27",
-  "build_time": "2026-12-19 12:39",
-  "data_updated": "2026-12-19",
-  "written_at": "2026-12-19 12:51",
-  "writer": "YJY",
-  "data_file": "美股跟踪数据.json",
-  "data_size": 2041421
+  "app_version": "20261220.42",
+  "build_time": "2026-12-20 12:44",
+  "data_updated": "2026-12-20",
+  "written_at": "2026-12-20 12:47",
+  "writer": "DESKTOP-DCGTTDJ",
+  "note": "v42: Wio 已实现 0.00 / 现金校准 2026-12-20 1391.66 / 补发 version.json"
 }
