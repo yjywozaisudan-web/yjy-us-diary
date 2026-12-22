@@ -1,1 +1,5 @@
-{"app_version":"20261222.05","build_time":"2026-12-22 07:58","note":"v65: 拟加仓页按已持仓/未持仓分成两段（整行分组标题条），持仓段代码格浅绿底"}
+{
+  "app_version": "20261222.08",
+  "build_time": "2026-12-22 09:48",
+  "note": "v.08: new Daily Summary tab (desktop + mobile), auto index/macro/holdings contribution, headlines by topic"
+}
