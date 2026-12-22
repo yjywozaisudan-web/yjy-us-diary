@@ -1,5 +1,5 @@
 {
-  "app_version": "20261222.08",
-  "build_time": "2026-12-22 09:48",
-  "note": "v.08: new Daily Summary tab (desktop + mobile), auto index/macro/holdings contribution, headlines by topic"
+  "build_time": "2026-12-22 19:35",
+  "app_version": "20261222.11",
+  "note": "v.11: holdings table - 涨跌比例 column bold; 名称/代码 column frozen while scrolling horizontally (desktop both machines)"
 }
