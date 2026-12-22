@@ -1,5 +1,5 @@
 {
-  "build_time": "2026-12-22 19:35",
-  "app_version": "20261222.11",
-  "note": "v.11: holdings table - 涨跌比例 column bold; 名称/代码 column frozen while scrolling horizontally (desktop both machines)"
+  "build_time": "2026-12-22 20:38",
+  "app_version": "20261222.12",
+  "note": "v.12: watchlist tab - interval returns 30d/90d/180d/1y/2y (17 columns), replaced 本月/3个月 (desktop + laptop)"
 }
