@@ -1,5 +1,5 @@
 {
-  "build_time": "2026-12-23 07:28",
-  "app_version": "20261222.13",
-  "note": "v.13: main header KPI order - 盘前盈亏 moved before 今日盈亏 (desktop + laptop)"
+  "build_time": "2026-12-23 07:52",
+  "app_version": "20261222.14",
+  "note": "v.14: header KPI emphasis - 今日盈亏 bold, 盘前/盘后盈亏 italic (desktop + laptop)"
 }
