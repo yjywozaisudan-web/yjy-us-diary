@@ -1,5 +1,5 @@
 {
-  "build_time": "2026-12-22 20:38",
-  "app_version": "20261222.12",
-  "note": "v.12: watchlist tab - interval returns 30d/90d/180d/1y/2y (17 columns), replaced 本月/3个月 (desktop + laptop)"
+  "build_time": "2026-12-23 07:28",
+  "app_version": "20261222.13",
+  "note": "v.13: main header KPI order - 盘前盈亏 moved before 今日盈亏 (desktop + laptop)"
 }
