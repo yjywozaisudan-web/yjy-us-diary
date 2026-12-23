@@ -1,5 +1,6 @@
 {
-  "build_time": "2026-12-23 07:52",
-  "app_version": "20261222.14",
-  "note": "v.14: header KPI emphasis - 今日盈亏 bold, 盘前/盘后盈亏 italic (desktop + laptop)"
+  "app_version": "20261222.15",
+  "build_time": "2026-12-23 21:40",
+  "note": "v.15: 每日总结日期下拉补齐为连续交易日（周末与美股休市日自动剔除）；指数日线改 6mo+1mo 双区间按日期合并，修复 12-22 等个别交易日缺收盘价",
+  "data_updated": "2026-12-23"
 }
