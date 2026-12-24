@@ -83,6 +83,8 @@ def main():
     today_raw = 0.0
     float_pnl = 0.0
     locked_sum = 0.0
+    pre_pnl = post_pnl = base_pre = base_post = 0.0
+    n_pre = n_post = 0
     for r in rows:
         code = r.get("code")
         if not code:
@@ -107,6 +109,16 @@ def main():
         today_raw += (px - (prev or px)) * shares
         float_pnl += fl
         locked_sum += locked
+        # 盘前/盘后：盘前对上一交易日收盘，盘后对当日收盘（口径同桌面端）
+        rpre, rprev, rpost = r.get("pre"), r.get("prev"), r.get("post")
+        if rpre and rprev:
+            pre_pnl += (float(rpre) - float(rprev)) * shares
+            base_pre += float(rprev) * shares
+            n_pre += 1
+        if rpost and r.get("price"):
+            post_pnl += (float(rpost) - float(r["price"])) * shares
+            base_post += float(r["price"]) * shares
+            n_post += 1
         pos[code] = {
             "price": r2(px), "chg": r2((px - prev) / prev * 100 if prev else 0),
             "chg_amt": r2(px - (prev or px)), "day": r2((px - (prev or px)) * shares),
@@ -137,13 +149,13 @@ def main():
         "today": r2(today_raw), "today_pct": r2(today_raw / mv * 100 if mv else 0),
         "pos_pct": r2(mv / total * 100 if total else 0),
         "cash_pct": r2(cash / total * 100 if total else 0),
-        # 盘前/盘后需要 Yahoo 的 prepost 数据，服务器端不抓，沿用上一次的值
-        "pre": old_kpi.get("pre", k0.get("pre")),
-        "pre_pct": old_kpi.get("pre_pct", k0.get("pre_pct")),
-        "pre_n": old_kpi.get("pre_n", k0.get("pre_n")),
-        "post": old_kpi.get("post", k0.get("post")),
-        "post_pct": old_kpi.get("post_pct", k0.get("post_pct")),
-        "post_n": old_kpi.get("post_n", k0.get("post_n")),
+        # 盘前/盘后：优先用本次从 data.json 行里算出的值，算不出再沿用上一次的
+        "pre": r2(pre_pnl) if n_pre else old_kpi.get("pre", k0.get("pre")),
+        "pre_pct": r2(pre_pnl / base_pre * 100) if (n_pre and base_pre) else old_kpi.get("pre_pct"),
+        "pre_n": n_pre or old_kpi.get("pre_n", k0.get("pre_n")),
+        "post": r2(post_pnl) if n_post else old_kpi.get("post", k0.get("post")),
+        "post_pct": r2(post_pnl / base_post * 100) if (n_post and base_post) else old_kpi.get("post_pct"),
+        "post_n": n_post or old_kpi.get("post_n", k0.get("post_n")),
         "pp_day": old_kpi.get("pp_day") or (d.get("meta") or {}).get("pp_day") or "",
         "today_day": (d.get("meta") or {}).get("session") or old_kpi.get("today_day") or "",
         "pre_day": old_kpi.get("pre_day") or (d.get("meta") or {}).get("pp_day") or "",
