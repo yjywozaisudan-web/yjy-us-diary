@@ -1,10 +1,33 @@
-/* live.js — 手机页自己抓实时报价（腾讯 qt.gtimg.cn，开放 CORS，无需电脑、无需 GitHub 定时）
-   手机打开页面即可拿到盘中现价：读页面已有持仓(S.rows)，每 30 秒拉一次现价，就地改 S 与 KPI，再用页面原有 patchLive() 重绘。
-   成功后自动停用依赖 q.json 的旧轮询（避免旧快照把价格拉回去）。 */
+/* live.js v4 — 手机页：① 自己抓实时报价（腾讯，30 秒）② 显眼的「刷新行情」悬浮按钮
+   手机打开即用，不依赖电脑端「美股跟踪.exe」是否开机，也不依赖 GitHub 定时任务。 */
 (function () {
   'use strict';
   var API = 'https://qt.gtimg.cn/q=';
-  var EVERY = 30000, busy = false, fails = 0, okOnce = false, lastT = '';
+  var EVERY = 30000, busy = false, fails = 0, lastOk = '';
+
+  var CSS = [
+    '#fab-refresh{position:fixed;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:60;',
+    'display:flex;align-items:center;gap:9px;padding:11px 16px 11px 13px;border:0;border-radius:999px;',
+    'color:#fff;font:600 14px/1.15 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;',
+    'background:linear-gradient(135deg,#3ec98a,#2f6f4f 72%);cursor:pointer;overflow:hidden;',
+    'box-shadow:0 10px 22px rgba(47,111,79,.35),0 2px 6px rgba(0,0,0,.18);',
+    'transition:transform .12s ease,box-shadow .2s ease}',
+    '#fab-refresh:active{transform:scale(.94)}',
+    '#fab-refresh .fab-ic{display:flex;align-items:center;justify-content:center;width:27px;height:27px;',
+    'border-radius:50%;background:rgba(255,255,255,.24);font-size:17px;line-height:1}',
+    '#fab-refresh .fab-txt{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}',
+    '#fab-refresh .fab-txt b{font-size:14px;letter-spacing:.4px}',
+    '#fab-refresh .fab-txt i{font-style:normal;font-size:10px;opacity:.88;font-weight:500;margin-top:2px;white-space:nowrap}',
+    '#fab-refresh .fab-ring{position:absolute;inset:0;border-radius:999px;pointer-events:none;',
+    'animation:fabPulse 2.6s ease-out infinite}',
+    '@keyframes fabPulse{0%{box-shadow:0 0 0 0 rgba(62,201,138,.55)}70%{box-shadow:0 0 0 15px rgba(62,201,138,0)}100%{box-shadow:0 0 0 0 rgba(62,201,138,0)}}',
+    '#fab-refresh.spin .fab-ic{animation:fabSpin .9s linear infinite}',
+    '@keyframes fabSpin{to{transform:rotate(360deg)}}',
+    '[data-theme="night"] #fab-refresh{background:linear-gradient(135deg,#5ef0a0,#166534 74%);color:#04210f;',
+    'box-shadow:0 10px 24px rgba(74,222,128,.28),0 2px 6px rgba(0,0,0,.5)}',
+    '[data-theme="night"] #fab-refresh .fab-ic{background:rgba(0,0,0,.16)}',
+    'body{padding-bottom:calc(120px + env(safe-area-inset-bottom))!important}'
+  ].join('');
 
   function hasState() { return typeof S !== 'undefined' && S && Array.isArray(S.rows); }
   function tCode(c) { return 'us' + String(c).replace(/\./g, '$').toUpperCase(); }
@@ -12,20 +35,38 @@
     var cs = (S.rows || []).map(function (r) { return r.code; }).filter(Boolean).map(tCode);
     return cs.length ? API + cs.join(',') : '';
   }
-  function diag(msg) {
-    try {
-      var el = document.getElementById('live-status');
-      if (!el) {
-        var foot = document.getElementById('foot');
-        if (foot) {
-          el = document.createElement('span');
-          el.id = 'live-status';
-          el.style.cssText = 'display:block;margin-top:4px;opacity:.75';
-          foot.insertBefore(el, foot.firstChild);
-        }
-      }
-      if (el) { el.textContent = msg; el.setAttribute('data-dbg', msg); }
-    } catch (e) { }
+  function setTime(txt) {
+    var el = document.getElementById('fab-time');
+    if (el) el.textContent = txt;
+  }
+  function ensureCss() {
+    if (document.getElementById('live-css')) return;
+    var s = document.createElement('style');
+    s.id = 'live-css';
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
+  function ensureFab() {
+    var b = document.getElementById('fab-refresh');
+    if (b) return b;
+    ensureCss();
+    b = document.createElement('button');
+    b.id = 'fab-refresh';
+    b.type = 'button';
+    b.innerHTML = '<span class="fab-ring"></span><span class="fab-ic">⟳</span>' +
+      '<span class="fab-txt"><b>刷新行情</b><i id="fab-time">正在连数据…</i></span>';
+    document.body.appendChild(b);
+    b.addEventListener('click', function () {
+      b.classList.add('spin');
+      setTime('正在刷新…');
+      try {
+        var src = document.getElementById('btn-refresh');
+        if (src) src.click();
+      } catch (e) { }
+      tick();
+      setTimeout(function () { b.classList.remove('spin'); }, 1500);
+    });
+    return b;
   }
   function parse(txt) {
     var out = {}, re = /v_us([A-Za-z0-9\.$]+)="([^"]*)"/g, m;
@@ -79,24 +120,23 @@
       var r = await fetch(u, { cache: 'no-store' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       var txt = await r.text();
-      var q = parse(txt);
-      var hit = apply(q);
+      var hit = apply(parse(txt));
       if (hit) {
         if (typeof patchLive === 'function') patchLive();
         fails = 0;
-        okOnce = true;
         try { if (typeof _qFails !== 'undefined') _qFails = 99; } catch (e) { }
-        lastT = new Date().toTimeString().slice(0, 8);
-        diag('行情 实时 ' + lastT + '（腾讯，30 秒刷新）· ' + hit + ' 只');
+        lastOk = new Date().toTimeString().slice(0, 8);
+        setTime('行情 ' + lastOk + ' · 实时');
       } else {
-        diag('行情 未取到（腾讯返回无法解析）');
+        setTime('行情暂时取不到');
       }
     } catch (e) {
       fails++;
-      diag('行情获取失败 ' + fails + ' 次：' + e.message);
+      setTime('取行情失败（第 ' + fails + ' 次）');
     } finally { busy = false; }
   }
   function start() {
+    ensureFab();
     if (!hasState()) { setTimeout(start, 800); return; }
     tick();
     setInterval(tick, EVERY);
