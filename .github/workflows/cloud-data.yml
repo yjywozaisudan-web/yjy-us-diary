@@ -1,9 +1,13 @@
-name: cloud-data
+name: 手机数据云端刷新
 
+# 让手机页自己就能更新：Actions 里抓行情、算 data.json 与 q.json，
+# 电脑客户端不开机也能刷新。
 on:
   schedule:
-    # 每 15 分钟全天
-    - cron: "*/15 * * * *"
+    # UTC 12:00-22:00 每 10 分钟（美股盘前到收盘）；GitHub 定时可能晚几分钟
+    - cron: "*/10 12-22 * * 1-5"
+    # 其余时段每 2 小时兜底一次（A 股/盘后偶发补数）
+    - cron: "0 */2 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -14,47 +18,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11"
 
-      - name: 拉行情并生成 cloud/data.json
+      - name: 抓行情算出 data.json
         run: python cloud/build.py
 
-      - name: 发布最新数据到 main（GitHub Pages 实际读取位置）
-        run: python cloud/publish_main.py
+      - name: 发布根目录 data.json（只动数据，不重写手机页）
+        run: python cloud/publish_data.py
 
-      - name: 提交并推送 main（仅在有实质改动时）
+      - name: 生成实时快照 q.json
+        run: python tools/live_quotes.py
+
+      - name: 提交并推送
+        env:
+          PAT: ${{ secrets.YJY_PAT }}
         run: |
-          set -e
           git config user.name "yjy-cloud"
           git config user.email "actions@users.noreply.github.com"
-          git add data.json m.html index.html
+          git add data.json q.json
           if git diff --cached --quiet; then
-            echo "main 无实质改动，跳过提交"
-          else
-            git commit -m "cloud: update mobile data $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+            echo "无实质改动，跳过提交"
+            exit 0
           fi
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: 发布到 cloud 分支（单提交，不留历史）
-        run: |
-          set -e
-          mkdir -p /tmp/pub
-          cp cloud/data.json /tmp/pub/data.json
-          cd /tmp/pub
-          git init -q
-          git config user.name "yjy-cloud"
-          git config user.email "actions@users.noreply.github.com"
-          git add data.json
-          git commit -qm "cloud data $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/cloud
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          git commit -m "cloud: update data $(date -u '+%Y-%m-%d %H:%M') UTC"
+          TOKEN="${PAT:-$GITHUB_TOKEN}"
+          for i in 1 2 3; do
+            if git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main; then
+              echo "pushed"
+              exit 0
+            fi
+            echo "推送失败，rebase 重试 $i"
+            git pull --rebase --autostash origin main || true
+            sleep 3
+          done
+          echo "多次推送失败"
+          exit 1
