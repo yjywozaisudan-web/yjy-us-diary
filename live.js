@@ -1,16 +1,31 @@
 /* live.js — 手机页自己抓实时报价（腾讯 qt.gtimg.cn，开放 CORS，无需电脑、无需 GitHub 定时）
-   作用：手机打开页面即可拿到盘中现价，不依赖台式机「美股跟踪.exe」是否开机。
-   做法：读页面里已有的持仓(S.rows)，按 30 秒拉一次现价，就地改 S 与 KPI，再调用页面原有 patchLive() 重绘。 */
+   手机打开页面即可拿到盘中现价：读页面已有持仓(S.rows)，每 30 秒拉一次现价，就地改 S 与 KPI，再用页面原有 patchLive() 重绘。
+   成功后自动停用依赖 q.json 的旧轮询（避免旧快照把价格拉回去）。 */
 (function () {
   'use strict';
   var API = 'https://qt.gtimg.cn/q=';
-  var EVERY = 30000, busy = false, fails = 0;
+  var EVERY = 30000, busy = false, fails = 0, okOnce = false, lastT = '';
 
   function hasState() { return typeof S !== 'undefined' && S && Array.isArray(S.rows); }
   function tCode(c) { return 'us' + String(c).replace(/\./g, '$').toUpperCase(); }
   function url() {
     var cs = (S.rows || []).map(function (r) { return r.code; }).filter(Boolean).map(tCode);
     return cs.length ? API + cs.join(',') : '';
+  }
+  function diag(msg) {
+    try {
+      var el = document.getElementById('live-status');
+      if (!el) {
+        var foot = document.getElementById('foot');
+        if (foot) {
+          el = document.createElement('span');
+          el.id = 'live-status';
+          el.style.cssText = 'display:block;margin-top:4px;opacity:.75';
+          foot.insertBefore(el, foot.firstChild);
+        }
+      }
+      if (el) { el.textContent = msg; el.setAttribute('data-dbg', msg); }
+    } catch (e) { }
   }
   function parse(txt) {
     var out = {}, re = /v_us([A-Za-z0-9\.$]+)="([^"]*)"/g, m;
@@ -65,13 +80,20 @@
       if (!r.ok) throw new Error('HTTP ' + r.status);
       var txt = await r.text();
       var q = parse(txt);
-      if (apply(q)) {
+      var hit = apply(q);
+      if (hit) {
         if (typeof patchLive === 'function') patchLive();
         fails = 0;
+        okOnce = true;
+        try { if (typeof _qFails !== 'undefined') _qFails = 99; } catch (e) { }
+        lastT = new Date().toTimeString().slice(0, 8);
+        diag('行情 实时 ' + lastT + '（腾讯，30 秒刷新）· ' + hit + ' 只');
+      } else {
+        diag('行情 未取到（腾讯返回无法解析）');
       }
     } catch (e) {
       fails++;
-      if (fails % 5 === 1) console.warn('[live]', e.message);
+      diag('行情获取失败 ' + fails + ' 次：' + e.message);
     } finally { busy = false; }
   }
   function start() {
