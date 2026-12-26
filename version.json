@@ -1,7 +1,10 @@
 {
   "app": "yjy-us-diary",
-  "app_version": "20261225.5",
-  "build_time": "2026-12-26 14:30",
+  "app_version": "20261225.6",
+  "build_time": "2026-12-27 01:40",
   "data_updated": "2026-12-24",
-  "note": "手机端持仓卡片新增平均成本；原来那栏显示的是平均成本却标成摊薄成本，现已拆成平均/摊薄两栏（3×3 网格）"
+  "written_at": "2026-12-26 21:40",
+  "writer": "DESKTOP-DCGTTDJ",
+  "data_file": "美股跟踪数据.json",
+  "data_size": 2343153
 }
