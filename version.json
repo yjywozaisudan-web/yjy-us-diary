@@ -1,10 +1,10 @@
 {
   "app": "yjy-us-diary",
-  "app_version": "20261226.0",
-  "build_time": "2026-12-27 11:05",
+  "app_version": "20261226.1",
+  "build_time": "2026-12-27 11:13",
   "data_updated": "2026-12-24",
-  "written_at": "2026-12-27 11:08",
+  "written_at": "2026-12-27 11:16",
   "writer": "DESKTOP-DCGTTDJ",
   "data_file": "美股跟踪数据.json",
-  "data_size": 2343198
+  "data_size": 2343102
 }
