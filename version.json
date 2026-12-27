@@ -1,7 +1,8 @@
 {
-  "app_version": "20261227.2",
-  "build_time": "2026-12-27 18:55",
+  "app_version": "20261227.3",
+  "build_time": "2026-12-27 21:10",
   "data_updated": "2026-12-24",
   "writer": "DESKTOP-DCGTTDJ",
-  "data_size": 2343195
+  "data_size": 2343194,
+  "tpl_build": "m4"
 }
