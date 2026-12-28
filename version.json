@@ -1,6 +1,10 @@
 {
-  "app_version": "20261228.2",
-  "build_time": "2026-12-28 07:46",
-  "tpl_build": "m10",
-  "writer": "DESKTOP-DCGTTDJ"
+  "app": "yjy-us-diary",
+  "app_version": "20261228.3",
+  "build_time": "2026-12-28 08:05",
+  "data_updated": "2026-12-24",
+  "written_at": "2026-12-28 08:12",
+  "writer": "YJY",
+  "data_file": "美股跟踪数据.json",
+  "data_size": 2378291
 }
