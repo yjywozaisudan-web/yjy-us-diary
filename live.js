@@ -66,7 +66,7 @@
       tick();
       try {
         var st = window.__qSrc ? '　源时间 ' + window.__qSrc : '';
-        if (st && typeof toast === 'function') setTimeout(function () { toast('报价源时间 ' + window.__qSrc); }, 900);
+        if (st && typeof toast === 'function') setTimeout(function () { toast('报价源时间 ' + String(window.__qSrc).slice(5, 16)); }, 900);
       } catch (e) { }
       setTimeout(function () { b.classList.remove('spin'); }, 1500);
     });
