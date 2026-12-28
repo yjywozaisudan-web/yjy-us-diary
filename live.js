@@ -1,4 +1,4 @@
-/* live.js v6 — 手机页：① 自己抓实时报价（腾讯，30 秒）② 显眼的「刷新行情」悬浮按钮
+/* live.js v7 — 手机页：① 自己抓实时报价（腾讯，30 秒）② 显眼的「刷新行情」悬浮按钮
    手机打开即用，不依赖电脑端「美股跟踪.exe」是否开机，也不依赖 GitHub 定时任务。 */
 (function () {
   'use strict';
@@ -66,7 +66,11 @@
       tick();
       try {
         var st = window.__qSrc ? '　源时间 ' + window.__qSrc : '';
-        if (st && typeof toast === 'function') setTimeout(function () { toast('报价源时间 ' + String(window.__qSrc).slice(5, 16)); }, 900);
+        if (typeof toast === 'function') setTimeout(function () {
+          var src = window.__qSrc ? String(window.__qSrc).slice(5, 16) : '—';
+          var pull = window.__qPull || (typeof QT !== 'undefined' && QT ? String(QT).slice(0, 8) : '—');
+          toast('报价源时间：' + src + '\n本次拉取：' + pull);
+        }, 900);
       } catch (e) { }
       setTimeout(function () { b.classList.remove('spin'); }, 1500);
     });
@@ -129,7 +133,7 @@
       var hit = apply(parse(txt));
       if (hit) {
         lastOk = new Date().toTimeString().slice(0, 8);
-        try { QT = lastOk; } catch (e) { }          /* 顶栏“行情”时间=本机最近一次拉到报价的时间 */
+        try { QT = lastOk; window.__qPull = lastOk; } catch (e) { }   /* 本机最近一次成功拉价时间 */
         if (typeof patchLive === 'function') patchLive();
         fails = 0;
         try { if (typeof _qFails !== 'undefined') _qFails = 99; } catch (e) { }
