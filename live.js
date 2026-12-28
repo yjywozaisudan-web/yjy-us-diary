@@ -1,4 +1,4 @@
-/* live.js v4 — 手机页：① 自己抓实时报价（腾讯，30 秒）② 显眼的「刷新行情」悬浮按钮
+/* live.js v5 — 手机页：① 自己抓实时报价（腾讯，30 秒）② 显眼的「刷新行情」悬浮按钮
    手机打开即用，不依赖电脑端「美股跟踪.exe」是否开机，也不依赖 GitHub 定时任务。 */
 (function () {
   'use strict';
@@ -64,6 +64,10 @@
         if (src) src.click();
       } catch (e) { }
       tick();
+      try {
+        var st = window.__qSrc ? '　源时间 ' + window.__qSrc : '';
+        if (st && typeof toast === 'function') setTimeout(function () { toast('报价源时间 ' + window.__qSrc); }, 900);
+      } catch (e) { }
       setTimeout(function () { b.classList.remove('spin'); }, 1500);
     });
     return b;
@@ -108,7 +112,9 @@
       rows.forEach(function (r) { if (r.value != null && mv > 0) r.weight = Number(r.value) / mv * 100; });
       if (k.today != null && k.total != null && (k.total - k.today) > 0) k.today_pct = k.today / (k.total - k.today) * 100;
     }
-    if (qTime) { try { QT = qTime.slice(11, 19) || QT; } catch (e) { } }
+    /* 腾讯美股接口的时间字段停在上一交易日收盘（2026-12-24 13:00:01），
+       只作来源时间记录，不再写进顶栏“行情”时间，避免看起来像停更 */
+    if (qTime) { try { window.__qSrc = qTime; } catch (e) { } }
     return hit;
   }
   async function tick() {
@@ -122,10 +128,11 @@
       var txt = await r.text();
       var hit = apply(parse(txt));
       if (hit) {
+        lastOk = new Date().toTimeString().slice(0, 8);
+        try { QT = lastOk; } catch (e) { }          /* 顶栏“行情”时间=本机最近一次拉到报价的时间 */
         if (typeof patchLive === 'function') patchLive();
         fails = 0;
         try { if (typeof _qFails !== 'undefined') _qFails = 99; } catch (e) { }
-        lastOk = new Date().toTimeString().slice(0, 8);
         setTime('行情 ' + lastOk + ' · 实时');
       } else {
         setTime('行情暂时取不到');
